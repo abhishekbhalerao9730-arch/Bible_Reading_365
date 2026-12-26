@@ -94,7 +94,8 @@ public class MainActivity extends Activity {
 
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(18), dp(16), dp(24));
+        // Top ~2 in (120dp), Bottom ~1 in (64dp)
+        root.setPadding(dp(16), dp(120), dp(16), dp(64));
         root.setBackgroundColor(bgColor);
 
         scroll.addView(root);
