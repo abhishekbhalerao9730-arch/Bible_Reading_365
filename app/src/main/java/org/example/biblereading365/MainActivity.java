@@ -340,3 +340,276 @@ public class MainActivity extends Activity {
         meta.setPadding(0, dp(4), 0, 0);
         totalCard.addView(meta);
 
+        root.addView(totalCard);
+    }
+
+    private void openReminderDialog() {
+        boolean enabled = prefs.getBoolean("reminder_enabled", false);
+        int hour = prefs.getInt("reminder_hour", 7);
+        int minute = prefs.getInt("reminder_minute", 0);
+
+        String[] options = {
+                enabled ? "रिमाइंडर बंद करा" : "रिमाइंडर सुरू करा",
+                "वेळ बदला (" + String.format("%02d:%02d", hour, minute) + ")"
+        };
+
+        new AlertDialog.Builder(this)
+                .setTitle("दैनिक रिमाइंडर")
+                .setItems(options, (dialog, which) -> {
+                    if (which == 0) {
+                        boolean nextState = !enabled;
+                        prefs.edit().putBoolean("reminder_enabled", nextState).apply();
+                        if (nextState) {
+                            scheduleReminder(hour, minute);
+                            Toast.makeText(this, "रिमाइंडर सुरू केला", Toast.LENGTH_SHORT).show();
+                        } else {
+                            cancelReminder();
+                            Toast.makeText(this, "रिमाइंडर बंद केला", Toast.LENGTH_SHORT).show();
+                        }
+                        showHome();
+                    } else {
+                        new TimePickerDialog(this, (view, pickedHour, pickedMinute) -> {
+                            prefs.edit()
+                                    .putInt("reminder_hour", pickedHour)
+                                    .putInt("reminder_minute", pickedMinute)
+                                    .putBoolean("reminder_enabled", true)
+                                    .apply();
+                            scheduleReminder(pickedHour, pickedMinute);
+                            Toast.makeText(this, "वेळ सेट झाली", Toast.LENGTH_SHORT).show();
+                            showHome();
+                        }, hour, minute, true).show();
+                    }
+                })
+                .show();
+    }
+
+    private void scheduleReminder(int hour, int minute) {
+        AlarmManager alarmManager = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+        if (alarmManager == null) return;
+
+        Intent intent = new Intent(this, ReminderReceiver.class);
+        PendingIntent pendingIntent = PendingIntent.getBroadcast(
+                this,
+                REMINDER_REQUEST_CODE,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
+        Calendar cal = Calendar.getInstance();
+        cal.set(Calendar.HOUR_OF_DAY, hour);
+        cal.set(Calendar.MINUTE, minute);
+        cal.set(Calendar.SECOND, 0);
+        if (cal.getTimeInMillis() <= System.currentTimeMillis()) {
+            cal.add(Calendar.DAY_OF_YEAR, 1);
+        }
+
+        alarmManager.setInexactRepeating(
+                AlarmManager.RTC_WAKEUP,
+                cal.getTimeInMillis(),
+                AlarmManager.INTERVAL_DAY,
+                pendingIntent
+        );
+    }
+
+    private void cancelReminder() {
+        AlarmManager alarmManager = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+        if (alarmManager == null) return;
+
+        Intent intent = new Intent(this, ReminderReceiver.class);
+        PendingIntent pendingIntent = PendingIntent.getBroadcast(
+                this,
+                REMINDER_REQUEST_CODE,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+        alarmManager.cancel(pendingIntent);
+    }
+
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(
+                    CHANNEL_ID,
+                    "Daily Reading Reminder",
+                    NotificationManager.IMPORTANCE_DEFAULT
+            );
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm != null) nm.createNotificationChannel(channel);
+        }
+    }
+
+    private void showMonth(int month) {
+        prepareScreen();
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(0, 0, 0, dp(12));
+
+        TextView back = makeText("← मागे", 15, true, accentCyan);
+        back.setPadding(dp(8), dp(6), dp(12), dp(6));
+        back.setBackground(futuristicShape(surfaceDark, 10, accentCyan, 1));
+        back.setOnClickListener(v -> showHome());
+        header.addView(back);
+
+        TextView title = makeText(MONTH_NAMES[month - 1], 21, true, textColor);
+        title.setGravity(Gravity.CENTER);
+        header.addView(title, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+        ));
+
+        int totalDays = daysInMonth(month);
+        int completedDays = 0;
+        for (int dayOfMonth = 1; dayOfMonth <= totalDays; dayOfMonth++) {
+            int yearDay = Math.min(365, globalDayOfYear(month, dayOfMonth));
+            if (prefs.getBoolean("m" + yearDay, false) && prefs.getBoolean("e" + yearDay, false)) {
+                completedDays++;
+            }
+        }
+
+        TextView daysBadge = makeText(completedDays + "/" + totalDays + " पूर्ण", 12, true, accentCyan);
+        daysBadge.setPadding(dp(8), dp(6), dp(8), dp(6));
+        daysBadge.setBackground(futuristicShape(surfaceDark, 10, accentCyan, 1));
+        header.addView(daysBadge);
+
+        root.addView(header);
+
+        for (int dayOfMonth = 1; dayOfMonth <= totalDays; dayOfMonth++) {
+            final int yearDay = Math.min(365, globalDayOfYear(month, dayOfMonth));
+            final String mKey = "m" + yearDay;
+            final String eKey = "e" + yearDay;
+
+            boolean mDone = prefs.getBoolean(mKey, false);
+            boolean eDone = prefs.getBoolean(eKey, false);
+
+            int dayStartChapter = (yearDay - 1) * 7;
+            String morningRange = getReadingRange(dayStartChapter, 3);
+            String eveningRange = getReadingRange(dayStartChapter + 3, 4);
+
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(12), dp(10), dp(12), dp(10));
+            card.setBackground(futuristicShape(
+                    surfaceDark,
+                    14,
+                    (mDone && eDone) ? accentGreen : ((mDone || eDone) ? accentCyan : borderIdle),
+                    (mDone && eDone) ? 2 : 1
+            ));
+
+            LinearLayout topRow = new LinearLayout(this);
+            topRow.setOrientation(LinearLayout.HORIZONTAL);
+            topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            TextView dateLabel = makeText(dayOfMonth + " " + MONTH_NAMES[month - 1], 14, true, textColor);
+            topRow.addView(dateLabel, new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            ));
+
+            TextView dayLabel = makeText("दिवस " + yearDay, 12, false, accentCyan);
+            topRow.addView(dayLabel);
+
+            card.addView(topRow);
+
+            LinearLayout slotsRow = new LinearLayout(this);
+            slotsRow.setOrientation(LinearLayout.HORIZONTAL);
+            slotsRow.setPadding(0, dp(8), 0, 0);
+
+            LinearLayout morningBlock = buildSlotBlock("सकाळी", morningRange, mDone, v -> toggleSlot(month, mKey));
+            LinearLayout eveningBlock = buildSlotBlock("संध्याकाळी", eveningRange, eDone, v -> toggleSlot(month, eKey));
+
+            LinearLayout.LayoutParams mParams = new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            );
+            mParams.setMarginEnd(dp(4));
+
+            LinearLayout.LayoutParams eParams = new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            );
+            eParams.setMarginStart(dp(4));
+
+            slotsRow.addView(morningBlock, mParams);
+            slotsRow.addView(eveningBlock, eParams);
+            card.addView(slotsRow);
+
+            LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+            cardParams.setMargins(0, 0, 0, dp(8));
+            root.addView(card, cardParams);
+        }
+    }
+
+    private LinearLayout buildSlotBlock(
+            String timeLabel,
+            String rangeText,
+            boolean done,
+            View.OnClickListener listener
+    ) {
+        LinearLayout block = new LinearLayout(this);
+        block.setOrientation(LinearLayout.VERTICAL);
+        block.setPadding(dp(10), dp(8), dp(10), dp(8));
+        block.setBackground(futuristicShape(
+                done ? Color.rgb(11, 59, 46) : Color.rgb(16, 26, 48),
+                10,
+                done ? accentGreen : accentCyan,
+                1
+        ));
+        block.setOnClickListener(listener);
+
+        TextView label = makeText(timeLabel, 11, true, done ? accentGreen : accentCyan);
+        block.addView(label);
+
+        TextView range = makeText(rangeText, 12, true, Color.WHITE);
+        range.setPadding(0, dp(2), 0, 0);
+        block.addView(range);
+
+        return block;
+    }
+
+    private void toggleSlot(int month, String key) {
+        boolean current = prefs.getBoolean(key, false);
+        if (!current) {
+            prefs.edit().putBoolean(key, true).apply();
+            showMonth(month);
+        } else {
+            new AlertDialog.Builder(this)
+                    .setTitle("वाचनाची टिक काढायची?")
+                    .setMessage("ही वाचनाची नोंद काढायची आहे का?")
+                    .setPositiveButton("हो", (dialog, which) -> {
+                        prefs.edit().putBoolean(key, false).apply();
+                        showMonth(month);
+                    })
+                    .setNegativeButton("नाही", null)
+                    .show();
+        }
+    }
+
+    public static class ReminderReceiver extends BroadcastReceiver {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            NotificationManager nm =
+                    (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                NotificationChannel channel = new NotificationChannel(
+                        CHANNEL_ID,
+                        "Daily Reading Reminder",
+                        NotificationManager.IMPORTANCE_DEFAULT
+                );
+                nm.createNotificationChannel(channel);
+            }
+
+            android.app.Notification notification =
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                            ? new android.app.Notification.Builder(context, CHANNEL_ID)
+                            : new android.app.Notification.Builder(context))
+                            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                            .setContentTitle("दैनिक वाचन रिमाइंडर")
+                            .setContentText("आजचे वाचन आणि टिक मार्क पूर्ण करा.")
+                            .setAutoCancel(true)
+                            .build();
+
+            nm.notify(2001, notification);
+        }
+    }
+}
