@@ -659,7 +659,8 @@ public class MainActivity extends Activity {
         final View[] targetCardRef = new View[1];
 
         for (int dayOfMonth = 1; dayOfMonth <= totalDays; dayOfMonth++) {
-            final int yearDay = Math.min(365, globalDayOfYear(month, dayOfMonth));
+            final int currentDay = dayOfMonth;
+            final int yearDay = Math.min(365, globalDayOfYear(month, currentDay));
             final String mKey = "m" + yearDay;
             final String eKey = "e" + yearDay;
 
@@ -684,7 +685,7 @@ public class MainActivity extends Activity {
             topRow.setOrientation(LinearLayout.HORIZONTAL);
             topRow.setGravity(Gravity.CENTER_VERTICAL);
 
-            TextView dateLabel = makeText(dayOfMonth + " " + MONTH_NAMES[month - 1], 14, true, textColor);
+            TextView dateLabel = makeText(currentDay + " " + MONTH_NAMES[month - 1], 14, true, textColor);
             topRow.addView(dateLabel, new LinearLayout.LayoutParams(
                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
             ));
@@ -698,8 +699,8 @@ public class MainActivity extends Activity {
             slotsRow.setOrientation(LinearLayout.HORIZONTAL);
             slotsRow.setPadding(0, dp(8), 0, 0);
 
-            LinearLayout morningBlock = buildSlotBlock("सकाळी", morningRange, mDone, v -> toggleSlot(month, dayOfMonth, mKey));
-            LinearLayout eveningBlock = buildSlotBlock("संध्याकाळी", eveningRange, eDone, v -> toggleSlot(month, dayOfMonth, eKey));
+            LinearLayout morningBlock = buildSlotBlock("सकाळी", morningRange, mDone, v -> toggleSlot(month, currentDay, mKey));
+            LinearLayout eveningBlock = buildSlotBlock("संध्याकाळी", eveningRange, eDone, v -> toggleSlot(month, currentDay, eKey));
 
             LinearLayout.LayoutParams mParams = new LinearLayout.LayoutParams(
                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
@@ -721,7 +722,7 @@ public class MainActivity extends Activity {
             cardParams.setMargins(0, 0, 0, dp(8));
             root.addView(card, cardParams);
 
-            if (dayOfMonth == targetDay) {
+            if (currentDay == targetDay) {
                 targetCardRef[0] = card;
             }
         }
