@@ -11,14 +11,12 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
-import android.widget.CheckBox;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -33,11 +31,21 @@ public class MainActivity extends Activity {
     private static final String PREFS_NAME = "BibleProgress";
     private static final String CHANNEL_ID = "reading_reminder_channel";
     private static final int REMINDER_REQUEST_CODE = 1001;
+    private static final int TRACKER_YEAR = 2026;
+
+    private static final String[] MONTH_NAMES = {
+            "जानेवारी", "फेब्रुवारी", "मार्च", "एप्रिल", "मे", "जून",
+            "जुलै", "ऑगस्ट", "सप्टेंबर", "ऑक्टोबर", "नोव्हेंबर", "डिसेंबर"
+    };
 
     private int bgColor;
     private int cardColor;
     private int totalCardColor;
     private int textColor;
+    private int accentCyan;
+    private int accentGreen;
+    private int surfaceDark;
+    private int borderIdle;
 
     private LinearLayout root;
     private SharedPreferences prefs;
@@ -53,16 +61,22 @@ public class MainActivity extends Activity {
 
     private void applyThemeColors() {
         boolean isDark = prefs.getBoolean("dark_mode", true);
+        accentCyan = Color.rgb(0, 229, 255);
+        accentGreen = Color.rgb(16, 185, 129);
         if (isDark) {
-            bgColor = Color.rgb(5, 8, 18);
-            cardColor = Color.rgb(20, 75, 180);
+            bgColor = Color.rgb(6, 9, 19);
+            surfaceDark = Color.rgb(13, 20, 38);
+            borderIdle = Color.rgb(30, 41, 59);
+            cardColor = Color.rgb(2, 132, 199);
             totalCardColor = Color.rgb(12, 43, 105);
             textColor = Color.WHITE;
         } else {
-            bgColor = Color.rgb(244, 247, 252);
-            cardColor = Color.rgb(25, 95, 210);
-            totalCardColor = Color.rgb(214, 228, 250);
-            textColor = Color.rgb(12, 20, 38);
+            bgColor = Color.rgb(241, 245, 249);
+            surfaceDark = Color.rgb(226, 232, 240);
+            borderIdle = Color.rgb(148, 163, 184);
+            cardColor = Color.rgb(2, 132, 199);
+            totalCardColor = Color.rgb(203, 213, 225);
+            textColor = Color.rgb(15, 23, 42);
         }
     }
 
@@ -71,9 +85,16 @@ public class MainActivity extends Activity {
     }
 
     private GradientDrawable shape(int color, int radius) {
+        return futuristicShape(color, radius, Color.TRANSPARENT, 0);
+    }
+
+    private GradientDrawable futuristicShape(int fillColor, int radius, int strokeColor, int strokeDp) {
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(color);
+        bg.setColor(fillColor);
         bg.setCornerRadius(dp(radius));
+        if (strokeDp > 0) {
+            bg.setStroke(dp(strokeDp), strokeColor);
+        }
         return bg;
     }
 
@@ -94,12 +115,27 @@ public class MainActivity extends Activity {
 
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        // Top ~2 in (120dp), Bottom ~1 in (64dp)
-        root.setPadding(dp(16), dp(120), dp(16), dp(64));
+        root.setPadding(dp(12), dp(28), dp(12), dp(24));
         root.setBackgroundColor(bgColor);
 
         scroll.addView(root);
         setContentView(scroll);
+    }
+
+    private int daysInMonth(int month) {
+        Calendar cal = Calendar.getInstance();
+        cal.set(Calendar.YEAR, TRACKER_YEAR);
+        cal.set(Calendar.MONTH, month - 1);
+        cal.set(Calendar.DAY_OF_MONTH, 1);
+        return cal.getActualMaximum(Calendar.DAY_OF_MONTH);
+    }
+
+    private int globalDayOfYear(int month, int dayOfMonth) {
+        int total = 0;
+        for (int m = 1; m < month; m++) {
+            total += daysInMonth(m);
+        }
+        return total + dayOfMonth;
     }
 
     private int completedChapters() {
@@ -114,25 +150,25 @@ public class MainActivity extends Activity {
     private void showHome() {
         prepareScreen();
 
-        TextView logo = makeText("📖", 42, true, textColor);
+        TextView logo = makeText("📖", 34, true, textColor);
         logo.setGravity(Gravity.CENTER);
         root.addView(logo);
 
-        TextView title = makeText("Daily Reading Tracker", 24, true, textColor);
+        TextView title = makeText("Daily Reading Tracker", 22, true, textColor);
         title.setGravity(Gravity.CENTER);
         root.addView(title);
 
-        TextView subtitle = makeText("दररोज सकाळी 3 • संध्याकाळी 4 अध्याय", 14, false, textColor);
+        TextView subtitle = makeText("दररोज सकाळी 3 • संध्याकाळी 4 अध्याय", 13, false, accentCyan);
         subtitle.setGravity(Gravity.CENTER);
-        subtitle.setPadding(0, dp(6), 0, dp(16));
+        subtitle.setPadding(0, dp(4), 0, dp(12));
         root.addView(subtitle);
 
         // Mode & Reminder Quick Controls
         LinearLayout controls = new LinearLayout(this);
         controls.setOrientation(LinearLayout.HORIZONTAL);
         controls.setGravity(Gravity.CENTER_VERTICAL);
-        controls.setBackground(shape(totalCardColor, 12));
-        controls.setPadding(dp(12), dp(10), dp(12), dp(10));
+        controls.setBackground(futuristicShape(surfaceDark, 12, accentCyan, 1));
+        controls.setPadding(dp(12), dp(8), dp(12), dp(8));
 
         Switch modeSwitch = new Switch(this);
         boolean isDark = prefs.getBoolean("dark_mode", true);
@@ -145,10 +181,9 @@ public class MainActivity extends Activity {
             showHome();
         });
 
-        LinearLayout.LayoutParams switchParams = new LinearLayout.LayoutParams(
+        controls.addView(modeSwitch, new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-        );
-        controls.addView(modeSwitch, switchParams);
+        ));
 
         int hour = prefs.getInt("reminder_hour", 7);
         int minute = prefs.getInt("reminder_minute", 0);
@@ -156,37 +191,44 @@ public class MainActivity extends Activity {
 
         TextView reminderBtn = makeText(
                 (reminderEnabled ? "🔔 " : "🔕 ") + String.format("%02d:%02d", hour, minute),
-                14, true, Color.WHITE
+                13, true, Color.WHITE
         );
-        reminderBtn.setBackground(shape(cardColor, 10));
-        reminderBtn.setPadding(dp(12), dp(8), dp(12), dp(8));
+        reminderBtn.setBackground(futuristicShape(cardColor, 10, accentCyan, 1));
+        reminderBtn.setPadding(dp(10), dp(7), dp(10), dp(7));
         reminderBtn.setOnClickListener(v -> openReminderDialog());
         controls.addView(reminderBtn);
 
         LinearLayout.LayoutParams controlsParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        controlsParams.setMargins(0, 0, 0, dp(14));
+        controlsParams.setMargins(0, 0, 0, dp(12));
         root.addView(controls, controlsParams);
 
-        // Months Grid
+        // Months Grid (जानेवारी - डिसेंबर)
         GridLayout grid = new GridLayout(this);
-        grid.setColumnCount(4);
+        grid.setColumnCount(3);
 
         for (int month = 1; month <= 12; month++) {
             final int selectedMonth = month;
+            int totalDays = daysInMonth(month);
 
-            TextView tile = makeText(month + " महिना", 14, true, Color.WHITE);
+            LinearLayout tile = new LinearLayout(this);
+            tile.setOrientation(LinearLayout.VERTICAL);
             tile.setGravity(Gravity.CENTER);
-            tile.setBackground(shape(cardColor, 12));
-            tile.setPadding(dp(3), dp(18), dp(3), dp(18));
+            tile.setBackground(futuristicShape(surfaceDark, 12, accentCyan, 1));
+            tile.setPadding(dp(6), dp(10), dp(6), dp(10));
             tile.setOnClickListener(v -> showMonth(selectedMonth));
+
+            TextView mName = makeText(MONTH_NAMES[month - 1], 14, true, Color.WHITE);
+            TextView mDays = makeText(totalDays + " दिवस", 11, false, accentCyan);
+            tile.addView(mName);
+            tile.addView(mDays);
 
             GridLayout.LayoutParams params = new GridLayout.LayoutParams();
             params.width = 0;
-            params.height = dp(76);
-            params.columnSpec = GridLayout.spec((month - 1) % 4, 1f);
-            params.rowSpec = GridLayout.spec((month - 1) / 4);
+            params.height = dp(68);
+            params.columnSpec = GridLayout.spec((month - 1) % 3, 1f);
+            params.rowSpec = GridLayout.spec((month - 1) / 3);
             params.setMargins(dp(4), dp(4), dp(4), dp(4));
 
             grid.addView(tile, params);
@@ -194,15 +236,15 @@ public class MainActivity extends Activity {
         root.addView(grid);
 
         // Total Reading
-        TextView totalTitle = makeText("एकूण वाचन", 18, true, textColor);
+        TextView totalTitle = makeText("एकूण वाचन", 16, true, textColor);
         totalTitle.setGravity(Gravity.CENTER);
-        totalTitle.setPadding(0, dp(22), 0, dp(6));
+        totalTitle.setPadding(0, dp(16), 0, dp(6));
         root.addView(totalTitle);
 
-        TextView count = makeText(completedChapters() + " अध्याय पूर्ण", 16, true, textColor);
+        TextView count = makeText(completedChapters() + " अध्याय पूर्ण", 16, true, accentCyan);
         count.setGravity(Gravity.CENTER);
-        count.setBackground(shape(totalCardColor, 12));
-        count.setPadding(dp(12), dp(14), dp(12), dp(14));
+        count.setBackground(futuristicShape(totalCardColor, 12, accentCyan, 1));
+        count.setPadding(dp(12), dp(12), dp(12), dp(12));
         root.addView(count);
     }
 
@@ -303,91 +345,122 @@ public class MainActivity extends Activity {
     private void showMonth(int month) {
         prepareScreen();
 
-        TextView back = makeText("← मागे", 16, true, textColor);
-        back.setPadding(dp(8), dp(8), dp(8), dp(14));
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(0, 0, 0, dp(10));
+
+        TextView back = makeText("← मागे", 15, true, accentCyan);
+        back.setPadding(dp(6), dp(6), dp(12), dp(6));
         back.setOnClickListener(v -> showHome());
-        root.addView(back);
+        header.addView(back);
 
-        TextView title = makeText(month + " महिना", 24, true, textColor);
+        TextView title = makeText(MONTH_NAMES[month - 1], 21, true, textColor);
         title.setGravity(Gravity.CENTER);
-        title.setPadding(0, 0, 0, dp(16));
-        root.addView(title);
+        header.addView(title, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+        ));
 
-        int startDay = (month - 1) * 30 + 1;
-        int endDay = month == 12 ? 365 : month * 30;
+        int totalDays = daysInMonth(month);
+        TextView daysBadge = makeText(totalDays + " दि.", 13, true, accentCyan);
+        header.addView(daysBadge);
 
-        for (int day = startDay; day <= endDay; day++) {
-            final int d = day;
+        root.addView(header);
 
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(8), dp(5), dp(5), dp(5));
-            row.setBackground(shape(cardColor, 10));
+        GridLayout grid = new GridLayout(this);
+        grid.setColumnCount(3);
 
-            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(66)
+        for (int dayOfMonth = 1; dayOfMonth <= totalDays; dayOfMonth++) {
+            final int yearDay = Math.min(365, globalDayOfYear(month, dayOfMonth));
+            final String mKey = "m" + yearDay;
+            final String eKey = "e" + yearDay;
+
+            boolean mDone = prefs.getBoolean(mKey, false);
+            boolean eDone = prefs.getBoolean(eKey, false);
+
+            LinearLayout block = new LinearLayout(this);
+            block.setOrientation(LinearLayout.VERTICAL);
+            block.setPadding(dp(6), dp(6), dp(6), dp(6));
+            block.setBackground(futuristicShape(
+                    surfaceDark,
+                    12,
+                    (mDone && eDone) ? accentGreen : ((mDone || eDone) ? accentCyan : borderIdle),
+                    (mDone && eDone) ? 2 : 1
+            ));
+
+            TextView dayNum = makeText(String.valueOf(dayOfMonth), 13, true, textColor);
+            dayNum.setPadding(dp(2), 0, 0, dp(5));
+            block.addView(dayNum);
+
+            LinearLayout slots = new LinearLayout(this);
+            slots.setOrientation(LinearLayout.HORIZONTAL);
+
+            TextView morningPill = makeText("स 3", 11, true, Color.WHITE);
+            morningPill.setGravity(Gravity.CENTER);
+            morningPill.setPadding(0, dp(6), 0, dp(6));
+            morningPill.setBackground(futuristicShape(
+                    mDone ? accentGreen : Color.rgb(22, 32, 56),
+                    7,
+                    mDone ? accentGreen : accentCyan,
+                    1
+            ));
+
+            TextView eveningPill = makeText("सं 4", 11, true, Color.WHITE);
+            eveningPill.setGravity(Gravity.CENTER);
+            eveningPill.setPadding(0, dp(6), 0, dp(6));
+            eveningPill.setBackground(futuristicShape(
+                    eDone ? accentGreen : Color.rgb(22, 32, 56),
+                    7,
+                    eDone ? accentGreen : accentCyan,
+                    1
+            ));
+
+            LinearLayout.LayoutParams mParams = new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
             );
-            rowParams.setMargins(0, dp(4), 0, dp(4));
-            root.addView(row, rowParams);
+            mParams.setMarginEnd(dp(3));
 
-            TextView dayTitle = makeText("दिवस " + day, 13, true, Color.WHITE);
-            dayTitle.setGravity(Gravity.CENTER_VERTICAL);
-            row.addView(dayTitle, new LinearLayout.LayoutParams(
-                    dp(68), LinearLayout.LayoutParams.MATCH_PARENT
-            ));
+            LinearLayout.LayoutParams eParams = new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            );
+            eParams.setMarginStart(dp(3));
 
-            CheckBox morning = new CheckBox(this);
-            morning.setText("सकाळ\n3 अध्याय");
-            morning.setTextColor(Color.WHITE);
-            morning.setTextSize(11);
-            morning.setButtonTintList(ColorStateList.valueOf(Color.WHITE));
-            morning.setChecked(prefs.getBoolean("m" + d, false));
-            row.addView(morning, new LinearLayout.LayoutParams(
-                    0, LinearLayout.LayoutParams.MATCH_PARENT, 1f
-            ));
-            attachConfirmation(morning, "m" + d);
+            slots.addView(morningPill, mParams);
+            slots.addView(eveningPill, eParams);
+            block.addView(slots);
 
-            CheckBox evening = new CheckBox(this);
-            evening.setText("संध्याकाळ\n4 अध्याय");
-            evening.setTextColor(Color.WHITE);
-            evening.setTextSize(11);
-            evening.setButtonTintList(ColorStateList.valueOf(Color.WHITE));
-            evening.setChecked(prefs.getBoolean("e" + d, false));
-            row.addView(evening, new LinearLayout.LayoutParams(
-                    0, LinearLayout.LayoutParams.MATCH_PARENT, 1f
-            ));
-            attachConfirmation(evening, "e" + d);
+            morningPill.setOnClickListener(v -> toggleSlot(month, mKey));
+            eveningPill.setOnClickListener(v -> toggleSlot(month, eKey));
+
+            GridLayout.LayoutParams params = new GridLayout.LayoutParams();
+            params.width = 0;
+            params.height = LinearLayout.LayoutParams.WRAP_CONTENT;
+            params.columnSpec = GridLayout.spec((dayOfMonth - 1) % 3, 1f);
+            params.rowSpec = GridLayout.spec((dayOfMonth - 1) / 3);
+            params.setMargins(dp(4), dp(4), dp(4), dp(4));
+
+            grid.addView(block, params);
         }
+
+        root.addView(grid);
     }
 
-    private void attachConfirmation(CheckBox box, String key) {
-        final boolean[] changing = {false};
-
-        box.setOnCheckedChangeListener((button, checked) -> {
-            if (changing[0]) return;
-
-            if (checked) {
-                prefs.edit().putBoolean(key, true).apply();
-            } else {
-                new AlertDialog.Builder(this)
-                        .setTitle("वाचनाची टिक काढायची?")
-                        .setMessage("ही वाचनाची नोंद काढायची आहे का?")
-                        .setPositiveButton("हो", (dialog, which) ->
-                                prefs.edit().putBoolean(key, false).apply())
-                        .setNegativeButton("नाही", (dialog, which) -> {
-                            changing[0] = true;
-                            box.setChecked(true);
-                            changing[0] = false;
-                        })
-                        .setOnCancelListener(dialog -> {
-                            changing[0] = true;
-                            box.setChecked(true);
-                            changing[0] = false;
-                        })
-                        .show();
-            }
-        });
+    private void toggleSlot(int month, String key) {
+        boolean current = prefs.getBoolean(key, false);
+        if (!current) {
+            prefs.edit().putBoolean(key, true).apply();
+            showMonth(month);
+        } else {
+            new AlertDialog.Builder(this)
+                    .setTitle("वाचनाची टिक काढायची?")
+                    .setMessage("ही वाचनाची नोंद काढायची आहे का?")
+                    .setPositiveButton("हो", (dialog, which) -> {
+                        prefs.edit().putBoolean(key, false).apply();
+                        showMonth(month);
+                    })
+                    .setNegativeButton("नाही", null)
+                    .show();
+        }
     }
 
     public static class ReminderReceiver extends BroadcastReceiver {
