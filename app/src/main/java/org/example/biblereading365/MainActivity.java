@@ -90,6 +90,9 @@ public class MainActivity extends Activity {
     private int surfaceDark;
     private int borderIdle;
 
+    private LinearLayout screenContainer;
+    private LinearLayout headerContainer;
+    private ScrollView scrollView;
     private LinearLayout root;
     private SharedPreferences prefs;
     private boolean isOnMonthScreen = false;
@@ -159,21 +162,36 @@ public class MainActivity extends Activity {
     }
 
     private void prepareScreen() {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-
-        root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(bgColor);
-
         int screenHeight = getResources().getDisplayMetrics().heightPixels;
         int topPad = Math.max(dp(44), (int) (screenHeight * 0.065f));
         int bottomPad = Math.max(dp(32), (int) (screenHeight * 0.045f));
 
-        root.setPadding(dp(12), topPad, dp(12), bottomPad);
+        screenContainer = new LinearLayout(this);
+        screenContainer.setOrientation(LinearLayout.VERTICAL);
+        screenContainer.setBackgroundColor(bgColor);
+        screenContainer.setPadding(dp(12), topPad, dp(12), 0);
 
-        scroll.addView(root);
-        setContentView(scroll);
+        headerContainer = new LinearLayout(this);
+        headerContainer.setOrientation(LinearLayout.VERTICAL);
+        headerContainer.setBackgroundColor(bgColor);
+        screenContainer.addView(headerContainer, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ));
+
+        scrollView = new ScrollView(this);
+        scrollView.setFillViewport(true);
+
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(bgColor);
+        root.setPadding(0, dp(4), 0, bottomPad);
+
+        scrollView.addView(root);
+        screenContainer.addView(scrollView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ));
+
+        setContentView(screenContainer);
     }
 
     private int daysInMonth(int month) {
@@ -684,7 +702,7 @@ public class MainActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(0, 0, 0, dp(12));
+        header.setPadding(0, 0, 0, dp(10));
 
         TextView back = makeText("← मागे", 15, true, accentCyan);
         back.setPadding(dp(8), dp(6), dp(12), dp(6));
@@ -712,7 +730,7 @@ public class MainActivity extends Activity {
         daysBadge.setBackground(futuristicShape(surfaceDark, 10, accentCyan, 1));
         header.addView(daysBadge);
 
-        root.addView(header);
+        headerContainer.addView(header);
 
         final View[] targetCardRef = new View[1];
 
@@ -786,10 +804,9 @@ public class MainActivity extends Activity {
         }
 
         if (targetCardRef[0] != null && targetDay > 1) {
-            final ScrollView scroll = (ScrollView) root.getParent();
             root.post(() -> {
-                if (scroll != null) {
-                    scroll.smoothScrollTo(0, Math.max(0, targetCardRef[0].getTop() - dp(24)));
+                if (scrollView != null) {
+                    scrollView.smoothScrollTo(0, Math.max(0, targetCardRef[0].getTop() - dp(24)));
                 }
             });
         }
