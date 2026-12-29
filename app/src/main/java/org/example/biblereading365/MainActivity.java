@@ -231,6 +231,13 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 
+    private void jumpToToday() {
+        Calendar now = Calendar.getInstance();
+        int m = Math.min(12, Math.max(1, now.get(Calendar.MONTH) + 1));
+        int d = Math.min(daysInMonth(m), Math.max(1, now.get(Calendar.DAY_OF_MONTH)));
+        showMonth(m, d);
+    }
+
     private void showHome() {
         prepareScreen();
 
@@ -288,7 +295,21 @@ public class MainActivity extends Activity {
         controlsParams.setMargins(0, 0, 0, dp(10));
         root.addView(controls, controlsParams);
 
-        // Backup & Restore Quick Button
+        // Today + Backup/Restore Quick Row
+        LinearLayout quickRow = new LinearLayout(this);
+        quickRow.setOrientation(LinearLayout.HORIZONTAL);
+
+        TextView todayBtn = makeText("📅 आजचे वाचन", 13, true, Color.WHITE);
+        todayBtn.setGravity(Gravity.CENTER);
+        todayBtn.setBackground(futuristicShape(cardColor, 10, accentCyan, 1));
+        todayBtn.setPadding(dp(10), dp(8), dp(10), dp(8));
+        todayBtn.setOnClickListener(v -> jumpToToday());
+
+        LinearLayout.LayoutParams todayParams = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+        );
+        todayParams.setMarginEnd(dp(4));
+
         TextView backupBtn = makeText("💾 बॅकअप / रिस्टोर", 13, true, textColor);
         backupBtn.setGravity(Gravity.CENTER);
         backupBtn.setBackground(futuristicShape(surfaceDark, 10, accentCyan, 1));
@@ -296,10 +317,18 @@ public class MainActivity extends Activity {
         backupBtn.setOnClickListener(v -> openBackupRestoreDialog());
 
         LinearLayout.LayoutParams backupParams = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+        );
+        backupParams.setMarginStart(dp(4));
+
+        quickRow.addView(todayBtn, todayParams);
+        quickRow.addView(backupBtn, backupParams);
+
+        LinearLayout.LayoutParams quickParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        backupParams.setMargins(0, 0, 0, dp(12));
-        root.addView(backupBtn, backupParams);
+        quickParams.setMargins(0, 0, 0, dp(12));
+        root.addView(quickRow, quickParams);
 
         // Months Grid (जानेवारी - डिसेंबर)
         GridLayout grid = new GridLayout(this);
@@ -314,7 +343,7 @@ public class MainActivity extends Activity {
             tile.setGravity(Gravity.CENTER);
             tile.setBackground(futuristicShape(surfaceDark, 12, accentCyan, 1));
             tile.setPadding(dp(6), dp(8), dp(6), dp(8));
-            tile.setOnClickListener(v -> showMonth(selectedMonth));
+            tile.setOnClickListener(v -> showMonth(selectedMonth, 1));
 
             TextView mName = makeText(MONTH_NAMES[month - 1], 14, true, textColor);
             TextView mDays = makeText(totalDays + " दिवस", 11, false, accentCyan);
@@ -588,6 +617,10 @@ public class MainActivity extends Activity {
     }
 
     private void showMonth(int month) {
+        showMonth(month, 1);
+    }
+
+    private void showMonth(int month, int targetDay) {
         prepareScreen();
 
         LinearLayout header = new LinearLayout(this);
@@ -622,6 +655,8 @@ public class MainActivity extends Activity {
         header.addView(daysBadge);
 
         root.addView(header);
+
+        final View[] targetCardRef = new View[1];
 
         for (int dayOfMonth = 1; dayOfMonth <= totalDays; dayOfMonth++) {
             final int yearDay = Math.min(365, globalDayOfYear(month, dayOfMonth));
@@ -663,8 +698,8 @@ public class MainActivity extends Activity {
             slotsRow.setOrientation(LinearLayout.HORIZONTAL);
             slotsRow.setPadding(0, dp(8), 0, 0);
 
-            LinearLayout morningBlock = buildSlotBlock("सकाळी", morningRange, mDone, v -> toggleSlot(month, mKey));
-            LinearLayout eveningBlock = buildSlotBlock("संध्याकाळी", eveningRange, eDone, v -> toggleSlot(month, eKey));
+            LinearLayout morningBlock = buildSlotBlock("सकाळी", morningRange, mDone, v -> toggleSlot(month, dayOfMonth, mKey));
+            LinearLayout eveningBlock = buildSlotBlock("संध्याकाळी", eveningRange, eDone, v -> toggleSlot(month, dayOfMonth, eKey));
 
             LinearLayout.LayoutParams mParams = new LinearLayout.LayoutParams(
                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
@@ -685,6 +720,19 @@ public class MainActivity extends Activity {
             );
             cardParams.setMargins(0, 0, 0, dp(8));
             root.addView(card, cardParams);
+
+            if (dayOfMonth == targetDay) {
+                targetCardRef[0] = card;
+            }
+        }
+
+        if (targetCardRef[0] != null && targetDay > 1) {
+            final ScrollView scroll = (ScrollView) root.getParent();
+            root.post(() -> {
+                if (scroll != null) {
+                    scroll.smoothScrollTo(0, Math.max(0, targetCardRef[0].getTop() - dp(24)));
+                }
+            });
         }
     }
 
@@ -715,18 +763,18 @@ public class MainActivity extends Activity {
         return block;
     }
 
-    private void toggleSlot(int month, String key) {
+    private void toggleSlot(int month, int dayOfMonth, String key) {
         boolean current = prefs.getBoolean(key, false);
         if (!current) {
             prefs.edit().putBoolean(key, true).apply();
-            showMonth(month);
+            showMonth(month, dayOfMonth);
         } else {
             new AlertDialog.Builder(this)
                     .setTitle("वाचनाची टिक काढायची?")
                     .setMessage("ही वाचनाची नोंद काढायची आहे का?")
                     .setPositiveButton("हो", (dialog, which) -> {
                         prefs.edit().putBoolean(key, false).apply();
-                        showMonth(month);
+                        showMonth(month, dayOfMonth);
                     })
                     .setNegativeButton("नाही", null)
                     .show();
