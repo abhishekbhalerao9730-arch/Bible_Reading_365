@@ -92,6 +92,7 @@ public class MainActivity extends Activity {
 
     private LinearLayout root;
     private SharedPreferences prefs;
+    private boolean isOnMonthScreen = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -100,6 +101,15 @@ public class MainActivity extends Activity {
         applyThemeColors();
         createNotificationChannel();
         showHome();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (isOnMonthScreen) {
+            showHome();
+        } else {
+            super.onBackPressed();
+        }
     }
 
     private void applyThemeColors() {
@@ -191,6 +201,37 @@ public class MainActivity extends Activity {
         return total;
     }
 
+    private boolean isDayCompleted(int day) {
+        return prefs.getBoolean("m" + day, false) && prefs.getBoolean("e" + day, false);
+    }
+
+    private int currentStreak(int todayDay) {
+        int streak = 0;
+        int cursor = Math.min(365, Math.max(1, todayDay));
+        if (!isDayCompleted(cursor) && cursor > 1) {
+            cursor--;
+        }
+        while (cursor >= 1 && isDayCompleted(cursor)) {
+            streak++;
+            cursor--;
+        }
+        return streak;
+    }
+
+    private int bestStreak() {
+        int best = 0;
+        int run = 0;
+        for (int day = 1; day <= 365; day++) {
+            if (isDayCompleted(day)) {
+                run++;
+                if (run > best) best = run;
+            } else {
+                run = 0;
+            }
+        }
+        return best;
+    }
+
     private String formatChapterRange(String book, int startCh, int endCh) {
         if (startCh == endCh) {
             return book + " " + startCh;
@@ -239,6 +280,7 @@ public class MainActivity extends Activity {
     }
 
     private void showHome() {
+        isOnMonthScreen = false;
         prepareScreen();
 
         TextView logo = makeText("📖", 34, true, textColor);
@@ -361,7 +403,7 @@ public class MainActivity extends Activity {
         }
         root.addView(grid);
 
-        // Total Reading
+        // Total Reading + Streak
         TextView totalTitle = makeText("एकूण वाचन", 16, true, textColor);
         totalTitle.setGravity(Gravity.CENTER);
         totalTitle.setPadding(0, dp(12), 0, dp(6));
@@ -369,6 +411,13 @@ public class MainActivity extends Activity {
 
         int doneChapters = completedChapters();
         int percent = (int) ((doneChapters * 100.0f) / TOTAL_PLAN_CHAPTERS);
+
+        Calendar now = Calendar.getInstance();
+        int todayMonth = Math.min(12, Math.max(1, now.get(Calendar.MONTH) + 1));
+        int todayDayOfMonth = Math.min(daysInMonth(todayMonth), Math.max(1, now.get(Calendar.DAY_OF_MONTH)));
+        int todayYearDay = Math.min(365, globalDayOfYear(todayMonth, todayDayOfMonth));
+        int curStreak = currentStreak(todayYearDay);
+        int maxStreak = bestStreak();
 
         LinearLayout totalCard = new LinearLayout(this);
         totalCard.setOrientation(LinearLayout.VERTICAL);
@@ -387,6 +436,14 @@ public class MainActivity extends Activity {
         meta.setGravity(Gravity.CENTER);
         meta.setPadding(0, dp(4), 0, 0);
         totalCard.addView(meta);
+
+        TextView streakText = makeText(
+                "🔥 सलग " + curStreak + " दिवस • सर्वोत्तम " + maxStreak + " दिवस",
+                12, true, accentGreen
+        );
+        streakText.setGravity(Gravity.CENTER);
+        streakText.setPadding(0, dp(6), 0, 0);
+        totalCard.addView(streakText);
 
         root.addView(totalCard);
     }
@@ -621,6 +678,7 @@ public class MainActivity extends Activity {
     }
 
     private void showMonth(int month, int targetDay) {
+        isOnMonthScreen = true;
         prepareScreen();
 
         LinearLayout header = new LinearLayout(this);
