@@ -17,6 +17,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -32,10 +33,46 @@ public class MainActivity extends Activity {
     private static final String CHANNEL_ID = "reading_reminder_channel";
     private static final int REMINDER_REQUEST_CODE = 1001;
     private static final int TRACKER_YEAR = 2026;
+    private static final int TOTAL_BIBLE_CHAPTERS = 1189;
+    private static final int TOTAL_PLAN_CHAPTERS = 365 * 7;
 
     private static final String[] MONTH_NAMES = {
             "जानेवारी", "फेब्रुवारी", "मार्च", "एप्रिल", "मे", "जून",
             "जुलै", "ऑगस्ट", "सप्टेंबर", "ऑक्टोबर", "नोव्हेंबर", "डिसेंबर"
+    };
+
+    private static final String[] BIBLE_BOOKS = {
+            "उत्पती", "निर्गम", "लेवीय", "गणना", "अनुवाद",
+            "यहोशवा", "शास्ते", "रूथ", "1 शमुवेल", "2 शमुवेल",
+            "1 राजे", "2 राजे", "1 इतिहास", "2 इतिहास", "एज्रा",
+            "नहेम्या", "एस्तेर", "ईयोब", "स्तोत्रसंहिता", "नीतिसूत्रे",
+            "उपदेशक", "श्रेष्ठगीत", "यशया", "यिर्मया", "विलापगीत",
+            "यहेज्केल", "दानीएल", "होशेय", "योएल", "आमोस",
+            "ओबद्या", "योना", "मीखा", "नाहूम", "हबक्कूक",
+            "सफन्या", "हाग्गय", "जखऱ्या", "मलाखी",
+            "मत्तय", "मार्क", "लूक", "योहान", "प्रेषितांची कृत्ये",
+            "रोम", "1 करिंथ", "2 करिंथ", "गलती", "इफिस",
+            "फिलिप्पै", "कलस्सै", "1 थेस्सलनीका", "2 थेस्सलनीका", "1 तीमथ्य",
+            "2 तीमथ्य", "तीतुस", "फिलेमोन", "इब्री", "याकोब",
+            "1 पेत्र", "2 पेत्र", "1 योहान", "2 योहान", "3 योहान",
+            "यहूदा", "प्रकटीकरण"
+    };
+
+    private static final int[] BIBLE_CHAPTERS = {
+            50, 40, 27, 36, 34,
+            24, 21, 4, 31, 24,
+            22, 25, 29, 36, 10,
+            13, 10, 42, 150, 31,
+            12, 8, 66, 52, 5,
+            48, 12, 14, 3, 9,
+            1, 4, 7, 3, 3,
+            3, 2, 14, 4,
+            28, 16, 24, 21, 28,
+            16, 16, 13, 6, 6,
+            4, 4, 5, 3, 6,
+            4, 3, 1, 13, 5,
+            5, 3, 5, 1, 1,
+            1, 22
     };
 
     private int bgColor;
@@ -84,10 +121,6 @@ public class MainActivity extends Activity {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
-    private GradientDrawable shape(int color, int radius) {
-        return futuristicShape(color, radius, Color.TRANSPARENT, 0);
-    }
-
     private GradientDrawable futuristicShape(int fillColor, int radius, int strokeColor, int strokeDp) {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(fillColor);
@@ -115,8 +148,13 @@ public class MainActivity extends Activity {
 
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(12), dp(28), dp(12), dp(24));
         root.setBackgroundColor(bgColor);
+
+        int screenHeight = getResources().getDisplayMetrics().heightPixels;
+        int topPad = Math.max(dp(44), (int) (screenHeight * 0.065f));
+        int bottomPad = Math.max(dp(32), (int) (screenHeight * 0.045f));
+
+        root.setPadding(dp(12), topPad, dp(12), bottomPad);
 
         scroll.addView(root);
         setContentView(scroll);
@@ -145,6 +183,46 @@ public class MainActivity extends Activity {
             if (prefs.getBoolean("e" + day, false)) total += 4;
         }
         return total;
+    }
+
+    private String formatChapterRange(String book, int startCh, int endCh) {
+        if (startCh == endCh) {
+            return book + " " + startCh;
+        }
+        return book + " " + startCh + "-" + endCh;
+    }
+
+    private String getReadingRange(int startGlobalChapter, int count) {
+        StringBuilder sb = new StringBuilder();
+        int remaining = count;
+        int cursor = startGlobalChapter;
+
+        while (remaining > 0) {
+            int idx = cursor % TOTAL_BIBLE_CHAPTERS;
+            int bookIdx = 0;
+            int acc = 0;
+
+            while (bookIdx < BIBLE_BOOKS.length - 1 && acc + BIBLE_CHAPTERS[bookIdx] <= idx) {
+                acc += BIBLE_CHAPTERS[bookIdx];
+                bookIdx++;
+            }
+
+            int bookChapters = BIBLE_CHAPTERS[bookIdx];
+            int startCh = (idx - acc) + 1;
+            int availableInBook = bookChapters - startCh + 1;
+            int take = Math.min(remaining, availableInBook);
+            int endCh = startCh + take - 1;
+
+            if (sb.length() > 0) {
+                sb.append(" + ");
+            }
+            sb.append(formatChapterRange(BIBLE_BOOKS[bookIdx], startCh, endCh));
+
+            cursor += take;
+            remaining -= take;
+        }
+
+        return sb.toString();
     }
 
     private void showHome() {
@@ -216,17 +294,17 @@ public class MainActivity extends Activity {
             tile.setOrientation(LinearLayout.VERTICAL);
             tile.setGravity(Gravity.CENTER);
             tile.setBackground(futuristicShape(surfaceDark, 12, accentCyan, 1));
-            tile.setPadding(dp(6), dp(10), dp(6), dp(10));
+            tile.setPadding(dp(6), dp(8), dp(6), dp(8));
             tile.setOnClickListener(v -> showMonth(selectedMonth));
 
-            TextView mName = makeText(MONTH_NAMES[month - 1], 14, true, Color.WHITE);
+            TextView mName = makeText(MONTH_NAMES[month - 1], 14, true, textColor);
             TextView mDays = makeText(totalDays + " दिवस", 11, false, accentCyan);
             tile.addView(mName);
             tile.addView(mDays);
 
             GridLayout.LayoutParams params = new GridLayout.LayoutParams();
             params.width = 0;
-            params.height = dp(68);
+            params.height = dp(62);
             params.columnSpec = GridLayout.spec((month - 1) % 3, 1f);
             params.rowSpec = GridLayout.spec((month - 1) / 3);
             params.setMargins(dp(4), dp(4), dp(4), dp(4));
@@ -238,258 +316,27 @@ public class MainActivity extends Activity {
         // Total Reading
         TextView totalTitle = makeText("एकूण वाचन", 16, true, textColor);
         totalTitle.setGravity(Gravity.CENTER);
-        totalTitle.setPadding(0, dp(16), 0, dp(6));
+        totalTitle.setPadding(0, dp(12), 0, dp(6));
         root.addView(totalTitle);
 
-        TextView count = makeText(completedChapters() + " अध्याय पूर्ण", 16, true, accentCyan);
+        int doneChapters = completedChapters();
+        int percent = (int) ((doneChapters * 100.0f) / TOTAL_PLAN_CHAPTERS);
+
+        LinearLayout totalCard = new LinearLayout(this);
+        totalCard.setOrientation(LinearLayout.VERTICAL);
+        totalCard.setGravity(Gravity.CENTER);
+        totalCard.setBackground(futuristicShape(totalCardColor, 12, accentCyan, 1));
+        totalCard.setPadding(dp(12), dp(12), dp(12), dp(12));
+
+        TextView count = makeText(doneChapters + " अध्याय पूर्ण", 16, true, textColor);
         count.setGravity(Gravity.CENTER);
-        count.setBackground(futuristicShape(totalCardColor, 12, accentCyan, 1));
-        count.setPadding(dp(12), dp(12), dp(12), dp(12));
-        root.addView(count);
-    }
+        totalCard.addView(count);
 
-    private void openReminderDialog() {
-        boolean enabled = prefs.getBoolean("reminder_enabled", false);
-        int hour = prefs.getInt("reminder_hour", 7);
-        int minute = prefs.getInt("reminder_minute", 0);
-
-        String[] options = {
-                enabled ? "रिमाइंडर बंद करा" : "रिमाइंडर सुरू करा",
-                "वेळ बदला (" + String.format("%02d:%02d", hour, minute) + ")"
-        };
-
-        new AlertDialog.Builder(this)
-                .setTitle("दैनिक रिमाइंडर")
-                .setItems(options, (dialog, which) -> {
-                    if (which == 0) {
-                        boolean nextState = !enabled;
-                        prefs.edit().putBoolean("reminder_enabled", nextState).apply();
-                        if (nextState) {
-                            scheduleReminder(hour, minute);
-                            Toast.makeText(this, "रिमाइंडर सुरू केला", Toast.LENGTH_SHORT).show();
-                        } else {
-                            cancelReminder();
-                            Toast.makeText(this, "रिमाइंडर बंद केला", Toast.LENGTH_SHORT).show();
-                        }
-                        showHome();
-                    } else {
-                        new TimePickerDialog(this, (view, pickedHour, pickedMinute) -> {
-                            prefs.edit()
-                                    .putInt("reminder_hour", pickedHour)
-                                    .putInt("reminder_minute", pickedMinute)
-                                    .putBoolean("reminder_enabled", true)
-                                    .apply();
-                            scheduleReminder(pickedHour, pickedMinute);
-                            Toast.makeText(this, "वेळ सेट झाली", Toast.LENGTH_SHORT).show();
-                            showHome();
-                        }, hour, minute, true).show();
-                    }
-                })
-                .show();
-    }
-
-    private void scheduleReminder(int hour, int minute) {
-        AlarmManager alarmManager = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
-        if (alarmManager == null) return;
-
-        Intent intent = new Intent(this, ReminderReceiver.class);
-        PendingIntent pendingIntent = PendingIntent.getBroadcast(
-                this,
-                REMINDER_REQUEST_CODE,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        TextView meta = makeText(
+                doneChapters + " / " + TOTAL_PLAN_CHAPTERS + " अध्याय (" + percent + "%) • 66 पुस्तके",
+                12, false, accentCyan
         );
+        meta.setGravity(Gravity.CENTER);
+        meta.setPadding(0, dp(4), 0, 0);
+        totalCard.addView(meta);
 
-        Calendar cal = Calendar.getInstance();
-        cal.set(Calendar.HOUR_OF_DAY, hour);
-        cal.set(Calendar.MINUTE, minute);
-        cal.set(Calendar.SECOND, 0);
-        if (cal.getTimeInMillis() <= System.currentTimeMillis()) {
-            cal.add(Calendar.DAY_OF_YEAR, 1);
-        }
-
-        alarmManager.setInexactRepeating(
-                AlarmManager.RTC_WAKEUP,
-                cal.getTimeInMillis(),
-                AlarmManager.INTERVAL_DAY,
-                pendingIntent
-        );
-    }
-
-    private void cancelReminder() {
-        AlarmManager alarmManager = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
-        if (alarmManager == null) return;
-
-        Intent intent = new Intent(this, ReminderReceiver.class);
-        PendingIntent pendingIntent = PendingIntent.getBroadcast(
-                this,
-                REMINDER_REQUEST_CODE,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-        );
-        alarmManager.cancel(pendingIntent);
-    }
-
-    private void createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel channel = new NotificationChannel(
-                    CHANNEL_ID,
-                    "Daily Reading Reminder",
-                    NotificationManager.IMPORTANCE_DEFAULT
-            );
-            NotificationManager nm = getSystemService(NotificationManager.class);
-            if (nm != null) nm.createNotificationChannel(channel);
-        }
-    }
-
-    private void showMonth(int month) {
-        prepareScreen();
-
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(0, 0, 0, dp(10));
-
-        TextView back = makeText("← मागे", 15, true, accentCyan);
-        back.setPadding(dp(6), dp(6), dp(12), dp(6));
-        back.setOnClickListener(v -> showHome());
-        header.addView(back);
-
-        TextView title = makeText(MONTH_NAMES[month - 1], 21, true, textColor);
-        title.setGravity(Gravity.CENTER);
-        header.addView(title, new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-        ));
-
-        int totalDays = daysInMonth(month);
-        TextView daysBadge = makeText(totalDays + " दि.", 13, true, accentCyan);
-        header.addView(daysBadge);
-
-        root.addView(header);
-
-        GridLayout grid = new GridLayout(this);
-        grid.setColumnCount(3);
-
-        for (int dayOfMonth = 1; dayOfMonth <= totalDays; dayOfMonth++) {
-            final int yearDay = Math.min(365, globalDayOfYear(month, dayOfMonth));
-            final String mKey = "m" + yearDay;
-            final String eKey = "e" + yearDay;
-
-            boolean mDone = prefs.getBoolean(mKey, false);
-            boolean eDone = prefs.getBoolean(eKey, false);
-
-            LinearLayout block = new LinearLayout(this);
-            block.setOrientation(LinearLayout.VERTICAL);
-            block.setPadding(dp(6), dp(6), dp(6), dp(6));
-            block.setBackground(futuristicShape(
-                    surfaceDark,
-                    12,
-                    (mDone && eDone) ? accentGreen : ((mDone || eDone) ? accentCyan : borderIdle),
-                    (mDone && eDone) ? 2 : 1
-            ));
-
-            TextView dayNum = makeText(String.valueOf(dayOfMonth), 13, true, textColor);
-            dayNum.setPadding(dp(2), 0, 0, dp(5));
-            block.addView(dayNum);
-
-            LinearLayout slots = new LinearLayout(this);
-            slots.setOrientation(LinearLayout.HORIZONTAL);
-
-            TextView morningPill = makeText("स 3", 11, true, Color.WHITE);
-            morningPill.setGravity(Gravity.CENTER);
-            morningPill.setPadding(0, dp(6), 0, dp(6));
-            morningPill.setBackground(futuristicShape(
-                    mDone ? accentGreen : Color.rgb(22, 32, 56),
-                    7,
-                    mDone ? accentGreen : accentCyan,
-                    1
-            ));
-
-            TextView eveningPill = makeText("सं 4", 11, true, Color.WHITE);
-            eveningPill.setGravity(Gravity.CENTER);
-            eveningPill.setPadding(0, dp(6), 0, dp(6));
-            eveningPill.setBackground(futuristicShape(
-                    eDone ? accentGreen : Color.rgb(22, 32, 56),
-                    7,
-                    eDone ? accentGreen : accentCyan,
-                    1
-            ));
-
-            LinearLayout.LayoutParams mParams = new LinearLayout.LayoutParams(
-                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-            );
-            mParams.setMarginEnd(dp(3));
-
-            LinearLayout.LayoutParams eParams = new LinearLayout.LayoutParams(
-                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-            );
-            eParams.setMarginStart(dp(3));
-
-            slots.addView(morningPill, mParams);
-            slots.addView(eveningPill, eParams);
-            block.addView(slots);
-
-            morningPill.setOnClickListener(v -> toggleSlot(month, mKey));
-            eveningPill.setOnClickListener(v -> toggleSlot(month, eKey));
-
-            GridLayout.LayoutParams params = new GridLayout.LayoutParams();
-            params.width = 0;
-            params.height = LinearLayout.LayoutParams.WRAP_CONTENT;
-            params.columnSpec = GridLayout.spec((dayOfMonth - 1) % 3, 1f);
-            params.rowSpec = GridLayout.spec((dayOfMonth - 1) / 3);
-            params.setMargins(dp(4), dp(4), dp(4), dp(4));
-
-            grid.addView(block, params);
-        }
-
-        root.addView(grid);
-    }
-
-    private void toggleSlot(int month, String key) {
-        boolean current = prefs.getBoolean(key, false);
-        if (!current) {
-            prefs.edit().putBoolean(key, true).apply();
-            showMonth(month);
-        } else {
-            new AlertDialog.Builder(this)
-                    .setTitle("वाचनाची टिक काढायची?")
-                    .setMessage("ही वाचनाची नोंद काढायची आहे का?")
-                    .setPositiveButton("हो", (dialog, which) -> {
-                        prefs.edit().putBoolean(key, false).apply();
-                        showMonth(month);
-                    })
-                    .setNegativeButton("नाही", null)
-                    .show();
-        }
-    }
-
-    public static class ReminderReceiver extends BroadcastReceiver {
-        @Override
-        public void onReceive(Context context, Intent intent) {
-            NotificationManager nm =
-                    (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm == null) return;
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                NotificationChannel channel = new NotificationChannel(
-                        CHANNEL_ID,
-                        "Daily Reading Reminder",
-                        NotificationManager.IMPORTANCE_DEFAULT
-                );
-                nm.createNotificationChannel(channel);
-            }
-
-            android.app.Notification notification =
-                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                            ? new android.app.Notification.Builder(context, CHANNEL_ID)
-                            : new android.app.Notification.Builder(context))
-                            .setSmallIcon(android.R.drawable.ic_popup_reminder)
-                            .setContentTitle("दैनिक वाचन रिमाइंडर")
-                            .setContentText("आजचे वाचन आणि टिक मार्क पूर्ण करा.")
-                            .setAutoCancel(true)
-                            .build();
-
-            nm.notify(2001, notification);
-        }
-    }
-}
