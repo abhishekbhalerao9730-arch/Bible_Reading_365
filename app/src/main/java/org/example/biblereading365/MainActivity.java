@@ -8,6 +8,8 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.TimePickerDialog;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -18,12 +20,16 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.util.Calendar;
 
@@ -279,8 +285,21 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams controlsParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        controlsParams.setMargins(0, 0, 0, dp(12));
+        controlsParams.setMargins(0, 0, 0, dp(10));
         root.addView(controls, controlsParams);
+
+        // Backup & Restore Quick Button
+        TextView backupBtn = makeText("💾 बॅकअप / रिस्टोर", 13, true, textColor);
+        backupBtn.setGravity(Gravity.CENTER);
+        backupBtn.setBackground(futuristicShape(surfaceDark, 10, accentCyan, 1));
+        backupBtn.setPadding(dp(10), dp(8), dp(10), dp(8));
+        backupBtn.setOnClickListener(v -> openBackupRestoreDialog());
+
+        LinearLayout.LayoutParams backupParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        backupParams.setMargins(0, 0, 0, dp(12));
+        root.addView(backupBtn, backupParams);
 
         // Months Grid (जानेवारी - डिसेंबर)
         GridLayout grid = new GridLayout(this);
@@ -341,6 +360,137 @@ public class MainActivity extends Activity {
         totalCard.addView(meta);
 
         root.addView(totalCard);
+    }
+
+    private void openBackupRestoreDialog() {
+        String[] options = {
+                "JSON क्लिपबोर्डवर कॉपी करा",
+                "JSON शेअर करा",
+                "JSON पेस्ट करून रिस्टोर करा",
+                "सर्व टिक रीसेट करा"
+        };
+
+        new AlertDialog.Builder(this)
+                .setTitle("डेटा बॅकअप आणि रिस्टोर")
+                .setItems(options, (dialog, which) -> {
+                    String json = exportProgressJson();
+                    if (which == 0) {
+                        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                        if (cm != null) {
+                            cm.setPrimaryClip(ClipData.newPlainText("BibleReading365Backup", json));
+                            Toast.makeText(this, "JSON बॅकअप कॉपी झाला", Toast.LENGTH_SHORT).show();
+                        }
+                    } else if (which == 1) {
+                        Intent share = new Intent(Intent.ACTION_SEND);
+                        share.setType("text/plain");
+                        share.putExtra(Intent.EXTRA_SUBJECT, "Bible Reading 365 Backup");
+                        share.putExtra(Intent.EXTRA_TEXT, json);
+                        startActivity(Intent.createChooser(share, "बॅकअप शेअर करा"));
+                    } else if (which == 2) {
+                        showRestoreDialog();
+                    } else {
+                        confirmResetAll();
+                    }
+                })
+                .show();
+    }
+
+    private void showRestoreDialog() {
+        EditText input = new EditText(this);
+        input.setHint("{\"year\":2026,\"days\":[...]}");
+        input.setMinLines(4);
+
+        new AlertDialog.Builder(this)
+                .setTitle("JSON रिस्टोर करा")
+                .setMessage("बॅकअप JSON पेस्ट करा (सध्याच्या टिक बदलतील):")
+                .setView(input)
+                .setPositiveButton("रिस्टोर", (d, w) -> {
+                    String raw = input.getText().toString().trim();
+                    if (importProgressJson(raw)) {
+                        Toast.makeText(this, "बॅकअप रिस्टोर झाला", Toast.LENGTH_SHORT).show();
+                        showHome();
+                    } else {
+                        Toast.makeText(this, "JSON फॉरमॅट बरोबर नाही", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("रद्द", null)
+                .show();
+    }
+
+    private void confirmResetAll() {
+        new AlertDialog.Builder(this)
+                .setTitle("पूर्ण रीसेट?")
+                .setMessage("सर्व 365 दिवसांच्या टिक काढायच्या आहेत का?")
+                .setPositiveButton("हो, रीसेट करा", (d, w) -> {
+                    SharedPreferences.Editor editor = prefs.edit();
+                    for (int day = 1; day <= 365; day++) {
+                        editor.remove("m" + day);
+                        editor.remove("e" + day);
+                    }
+                    editor.apply();
+                    Toast.makeText(this, "डेटा रीसेट झाला", Toast.LENGTH_SHORT).show();
+                    showHome();
+                })
+                .setNegativeButton("नाही", null)
+                .show();
+    }
+
+    private String exportProgressJson() {
+        try {
+            JSONObject rootObj = new JSONObject();
+            rootObj.put("app", "Bible_Reading_365");
+            rootObj.put("year", TRACKER_YEAR);
+            rootObj.put("dark_mode", prefs.getBoolean("dark_mode", true));
+
+            JSONArray daysArr = new JSONArray();
+            for (int day = 1; day <= 365; day++) {
+                boolean m = prefs.getBoolean("m" + day, false);
+                boolean e = prefs.getBoolean("e" + day, false);
+                if (m || e) {
+                    JSONObject item = new JSONObject();
+                    item.put("day", day);
+                    item.put("m", m);
+                    item.put("e", e);
+                    daysArr.put(item);
+                }
+            }
+            rootObj.put("days", daysArr);
+            return rootObj.toString(2);
+        } catch (Exception ex) {
+            return "{}";
+        }
+    }
+
+    private boolean importProgressJson(String raw) {
+        try {
+            JSONObject rootObj = new JSONObject(raw);
+            JSONArray daysArr = rootObj.getJSONArray("days");
+
+            SharedPreferences.Editor editor = prefs.edit();
+            for (int day = 1; day <= 365; day++) {
+                editor.putBoolean("m" + day, false);
+                editor.putBoolean("e" + day, false);
+            }
+
+            for (int i = 0; i < daysArr.length(); i++) {
+                JSONObject item = daysArr.getJSONObject(i);
+                int day = item.optInt("day", -1);
+                if (day >= 1 && day <= 365) {
+                    editor.putBoolean("m" + day, item.optBoolean("m", false));
+                    editor.putBoolean("e" + day, item.optBoolean("e", false));
+                }
+            }
+
+            if (rootObj.has("dark_mode")) {
+                editor.putBoolean("dark_mode", rootObj.optBoolean("dark_mode", true));
+                applyThemeColors();
+            }
+
+            editor.apply();
+            return true;
+        } catch (Exception ex) {
+            return false;
+        }
     }
 
     private void openReminderDialog() {
