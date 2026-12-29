@@ -87,6 +87,7 @@ public class MainActivity extends Activity {
     private int textColor;
     private int accentCyan;
     private int accentGreen;
+    private int accentGold;
     private int surfaceDark;
     private int borderIdle;
 
@@ -119,6 +120,7 @@ public class MainActivity extends Activity {
         boolean isDark = prefs.getBoolean("dark_mode", true);
         accentCyan = Color.rgb(0, 229, 255);
         accentGreen = Color.rgb(16, 185, 129);
+        accentGold = Color.rgb(250, 204, 21);
         if (isDark) {
             bgColor = Color.rgb(6, 9, 19);
             surfaceDark = Color.rgb(13, 20, 38);
@@ -210,6 +212,13 @@ public class MainActivity extends Activity {
         return total + dayOfMonth;
     }
 
+    private int getTodayYearDay() {
+        Calendar now = Calendar.getInstance();
+        int m = Math.min(12, Math.max(1, now.get(Calendar.MONTH) + 1));
+        int d = Math.min(daysInMonth(m), Math.max(1, now.get(Calendar.DAY_OF_MONTH)));
+        return Math.min(365, globalDayOfYear(m, d));
+    }
+
     private int completedChapters() {
         int total = 0;
         for (int day = 1; day <= 365; day++) {
@@ -248,6 +257,17 @@ public class MainActivity extends Activity {
             }
         }
         return best;
+    }
+
+    private int backlogDays() {
+        int todayDay = getTodayYearDay();
+        int pending = 0;
+        for (int day = 1; day <= todayDay; day++) {
+            if (!isDayCompleted(day)) {
+                pending++;
+            }
+        }
+        return pending;
     }
 
     private String formatChapterRange(String book, int startCh, int endCh) {
@@ -421,7 +441,7 @@ public class MainActivity extends Activity {
         }
         root.addView(grid);
 
-        // Total Reading + Streak
+        // Total Reading + Streak + Backlog
         TextView totalTitle = makeText("एकूण वाचन", 16, true, textColor);
         totalTitle.setGravity(Gravity.CENTER);
         totalTitle.setPadding(0, dp(12), 0, dp(6));
@@ -430,12 +450,10 @@ public class MainActivity extends Activity {
         int doneChapters = completedChapters();
         int percent = (int) ((doneChapters * 100.0f) / TOTAL_PLAN_CHAPTERS);
 
-        Calendar now = Calendar.getInstance();
-        int todayMonth = Math.min(12, Math.max(1, now.get(Calendar.MONTH) + 1));
-        int todayDayOfMonth = Math.min(daysInMonth(todayMonth), Math.max(1, now.get(Calendar.DAY_OF_MONTH)));
-        int todayYearDay = Math.min(365, globalDayOfYear(todayMonth, todayDayOfMonth));
+        int todayYearDay = getTodayYearDay();
         int curStreak = currentStreak(todayYearDay);
         int maxStreak = bestStreak();
+        int pendingDays = backlogDays();
 
         LinearLayout totalCard = new LinearLayout(this);
         totalCard.setOrientation(LinearLayout.VERTICAL);
@@ -462,6 +480,16 @@ public class MainActivity extends Activity {
         streakText.setGravity(Gravity.CENTER);
         streakText.setPadding(0, dp(6), 0, 0);
         totalCard.addView(streakText);
+
+        TextView backlogText = makeText(
+                pendingDays == 0
+                        ? "✅ बॅकलॉग नाही • वेळापत्रकानुसार चालू"
+                        : "⏳ बॅकलॉग: " + pendingDays + " दिवस (अतिरिक्त ~" + (pendingDays * 7) + " अध्याय)",
+                11, false, pendingDays == 0 ? accentGreen : accentGold
+        );
+        backlogText.setGravity(Gravity.CENTER);
+        backlogText.setPadding(0, dp(4), 0, 0);
+        totalCard.addView(backlogText);
 
         root.addView(totalCard);
     }
@@ -732,6 +760,7 @@ public class MainActivity extends Activity {
 
         headerContainer.addView(header);
 
+        final int todayYearDay = getTodayYearDay();
         final View[] targetCardRef = new View[1];
 
         for (int dayOfMonth = 1; dayOfMonth <= totalDays; dayOfMonth++) {
@@ -742,19 +771,25 @@ public class MainActivity extends Activity {
 
             boolean mDone = prefs.getBoolean(mKey, false);
             boolean eDone = prefs.getBoolean(eKey, false);
+            boolean isTodayCard = (yearDay == todayYearDay);
 
             int dayStartChapter = (yearDay - 1) * 7;
             String morningRange = getReadingRange(dayStartChapter, 3);
             String eveningRange = getReadingRange(dayStartChapter + 3, 4);
 
+            int strokeColor = isTodayCard
+                    ? accentGold
+                    : ((mDone && eDone) ? accentGreen : ((mDone || eDone) ? accentCyan : borderIdle));
+            int strokeWidth = isTodayCard ? 3 : ((mDone && eDone) ? 2 : 1);
+
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(dp(12), dp(10), dp(12), dp(10));
             card.setBackground(futuristicShape(
-                    surfaceDark,
+                    isTodayCard ? Color.rgb(24, 34, 62) : surfaceDark,
                     14,
-                    (mDone && eDone) ? accentGreen : ((mDone || eDone) ? accentCyan : borderIdle),
-                    (mDone && eDone) ? 2 : 1
+                    strokeColor,
+                    strokeWidth
             ));
 
             LinearLayout topRow = new LinearLayout(this);
@@ -766,7 +801,10 @@ public class MainActivity extends Activity {
                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
             ));
 
-            TextView dayLabel = makeText("दिवस " + yearDay, 12, false, accentCyan);
+            TextView dayLabel = makeText(
+                    (isTodayCard ? "★ आज • " : "") + "दिवस " + yearDay,
+                    12, isTodayCard, isTodayCard ? accentGold : accentCyan
+            );
             topRow.addView(dayLabel);
 
             card.addView(topRow);
