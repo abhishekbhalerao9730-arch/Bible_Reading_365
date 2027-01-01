@@ -482,11 +482,50 @@ public class MainActivity extends Activity {
         return Math.round(pct) + "%";
     }
 
+    private int slotChapterCount(int startGlobalChapter, int count) {
+        int remaining = count;
+        int cursor = startGlobalChapter;
+        int counted = 0;
+
+        while (remaining > 0) {
+            int idx = cursor % TOTAL_BIBLE_CHAPTERS;
+            int bookIdx = 0;
+            int acc = 0;
+
+            while (bookIdx < BIBLE_BOOKS.length - 1 && acc + BIBLE_CHAPTERS[bookIdx] <= idx) {
+                acc += BIBLE_CHAPTERS[bookIdx];
+                bookIdx++;
+            }
+
+            int bookChapters = BIBLE_CHAPTERS[bookIdx];
+            int startCh = (idx - acc) + 1;
+
+            if (bookIdx == PSALMS_BOOK_INDEX && startCh == PSALM_119_CHAPTER) {
+                counted += 1;
+                break;
+            }
+
+            int availableInBook = bookChapters - startCh + 1;
+            int take = Math.min(remaining, availableInBook);
+
+            counted += take;
+            cursor += take;
+            remaining -= take;
+        }
+
+        return counted;
+    }
+
     private int completedChapters() {
         int total = 0;
         for (int day = 1; day <= 365; day++) {
-            if (prefs.getBoolean("m" + day, false)) total += 3;
-            if (prefs.getBoolean("e" + day, false)) total += 4;
+            int dayStartChapter = (day - 1) * 7;
+            if (prefs.getBoolean("m" + day, false)) {
+                total += slotChapterCount(dayStartChapter, 3);
+            }
+            if (prefs.getBoolean("e" + day, false)) {
+                total += slotChapterCount(dayStartChapter + 3, 4);
+            }
         }
         return total;
     }
@@ -558,7 +597,6 @@ public class MainActivity extends Activity {
             int bookChapters = BIBLE_CHAPTERS[bookIdx];
             int startCh = (idx - acc) + 1;
 
-            // स्तोत्रसंहिता 119 आल्यास त्या स्लॉटमध्ये फक्त 1च अध्याय दाखवा
             if (bookIdx == PSALMS_BOOK_INDEX && startCh == PSALM_119_CHAPTER) {
                 if (sb.length() > 0) {
                     sb.append(" + ");
