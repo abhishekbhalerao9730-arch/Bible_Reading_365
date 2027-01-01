@@ -41,7 +41,7 @@ public class MainActivity extends Activity {
     private static final String CHANNEL_ID = "reading_reminder_channel";
     private static final int REMINDER_REQUEST_CODE = 1001;
     private static final int REQUEST_POST_NOTIFICATIONS = 2002;
-    private static final int TRACKER_YEAR = 2026;
+    private static final int TRACKER_YEAR = 2027;
     private static final int TOTAL_BIBLE_CHAPTERS = 1189;
     private static final int TOTAL_PLAN_CHAPTERS = 365 * 7;
 
@@ -84,9 +84,15 @@ public class MainActivity extends Activity {
             1, 22
     };
 
-    private int bgColor;
+    private String currentTheme;
+    private int bgTopColor;
+    private int bgBottomColor;
+    private int headerBgColor;
     private int cardColor;
     private int totalCardColor;
+    private int slotIdleColor;
+    private int slotDoneColor;
+    private int todayCardColor;
     private int textColor;
     private int accentCyan;
     private int accentGreen;
@@ -146,26 +152,103 @@ public class MainActivity extends Activity {
         }
     }
 
+    private String resolveThemeName() {
+        String saved = prefs.getString("theme_name", null);
+        if (saved != null) return saved;
+        return prefs.getBoolean("dark_mode", true) ? "cyan" : "light";
+    }
+
+    private String themeLabel(String theme) {
+        switch (theme) {
+            case "emerald":
+                return "Emerald";
+            case "gold":
+                return "Royal Gold";
+            case "light":
+                return "Clean Light";
+            case "cyan":
+            default:
+                return "Cyber Cyan";
+        }
+    }
+
     private void applyThemeColors() {
-        boolean isDark = prefs.getBoolean("dark_mode", true);
-        accentCyan = Color.rgb(0, 229, 255);
+        currentTheme = resolveThemeName();
         accentGreen = Color.rgb(16, 185, 129);
         accentGold = Color.rgb(250, 204, 21);
-        if (isDark) {
-            bgColor = Color.rgb(6, 9, 19);
-            surfaceDark = Color.rgb(13, 20, 38);
-            borderIdle = Color.rgb(30, 41, 59);
-            cardColor = Color.rgb(2, 132, 199);
-            totalCardColor = Color.rgb(12, 43, 105);
-            textColor = Color.WHITE;
-        } else {
-            bgColor = Color.rgb(241, 245, 249);
-            surfaceDark = Color.rgb(226, 232, 240);
-            borderIdle = Color.rgb(148, 163, 184);
-            cardColor = Color.rgb(2, 132, 199);
-            totalCardColor = Color.rgb(203, 213, 225);
-            textColor = Color.rgb(15, 23, 42);
+
+        switch (currentTheme) {
+            case "emerald":
+                accentCyan = Color.rgb(52, 211, 153);
+                bgTopColor = Color.rgb(7, 29, 24);
+                bgBottomColor = Color.rgb(3, 10, 9);
+                headerBgColor = Color.rgb(6, 23, 19);
+                surfaceDark = Color.rgb(12, 37, 31);
+                borderIdle = Color.rgb(28, 74, 62);
+                cardColor = Color.rgb(5, 150, 105);
+                totalCardColor = Color.rgb(10, 56, 44);
+                slotIdleColor = Color.rgb(10, 31, 26);
+                slotDoneColor = Color.rgb(11, 74, 54);
+                todayCardColor = Color.rgb(21, 52, 42);
+                textColor = Color.WHITE;
+                break;
+
+            case "gold":
+                accentCyan = Color.rgb(251, 191, 36);
+                bgTopColor = Color.rgb(36, 26, 9);
+                bgBottomColor = Color.rgb(10, 7, 3);
+                headerBgColor = Color.rgb(28, 20, 7);
+                surfaceDark = Color.rgb(38, 29, 14);
+                borderIdle = Color.rgb(92, 69, 28);
+                cardColor = Color.rgb(180, 120, 14);
+                totalCardColor = Color.rgb(69, 46, 12);
+                slotIdleColor = Color.rgb(29, 22, 10);
+                slotDoneColor = Color.rgb(22, 71, 54);
+                todayCardColor = Color.rgb(64, 47, 17);
+                textColor = Color.WHITE;
+                break;
+
+            case "light":
+                accentCyan = Color.rgb(2, 132, 199);
+                bgTopColor = Color.rgb(248, 250, 252);
+                bgBottomColor = Color.rgb(203, 213, 225);
+                headerBgColor = Color.rgb(241, 245, 249);
+                surfaceDark = Color.rgb(255, 255, 255);
+                borderIdle = Color.rgb(148, 163, 184);
+                cardColor = Color.rgb(2, 132, 199);
+                totalCardColor = Color.rgb(219, 234, 254);
+                slotIdleColor = Color.rgb(226, 232, 240);
+                slotDoneColor = Color.rgb(16, 185, 129);
+                todayCardColor = Color.rgb(254, 249, 195);
+                textColor = Color.rgb(15, 23, 42);
+                break;
+
+            case "cyan":
+            default:
+                currentTheme = "cyan";
+                accentCyan = Color.rgb(0, 229, 255);
+                bgTopColor = Color.rgb(9, 22, 48);
+                bgBottomColor = Color.rgb(4, 6, 14);
+                headerBgColor = Color.rgb(8, 18, 38);
+                surfaceDark = Color.rgb(13, 20, 38);
+                borderIdle = Color.rgb(30, 41, 59);
+                cardColor = Color.rgb(2, 132, 199);
+                totalCardColor = Color.rgb(12, 43, 105);
+                slotIdleColor = Color.rgb(16, 26, 48);
+                slotDoneColor = Color.rgb(11, 59, 46);
+                todayCardColor = Color.rgb(24, 34, 62);
+                textColor = Color.WHITE;
+                break;
         }
+    }
+
+    private GradientDrawable screenGradient() {
+        GradientDrawable gd = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{bgTopColor, bgBottomColor}
+        );
+        gd.setCornerRadius(0f);
+        return gd;
     }
 
     private int dp(int value) {
@@ -200,12 +283,12 @@ public class MainActivity extends Activity {
 
         screenContainer = new LinearLayout(this);
         screenContainer.setOrientation(LinearLayout.VERTICAL);
-        screenContainer.setBackgroundColor(bgColor);
+        screenContainer.setBackground(screenGradient());
         screenContainer.setPadding(dp(12), topPad, dp(12), 0);
 
         headerContainer = new LinearLayout(this);
         headerContainer.setOrientation(LinearLayout.VERTICAL);
-        headerContainer.setBackgroundColor(bgColor);
+        headerContainer.setBackgroundColor(isOnMonthScreen ? headerBgColor : Color.TRANSPARENT);
         screenContainer.addView(headerContainer, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ));
@@ -215,7 +298,7 @@ public class MainActivity extends Activity {
 
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(bgColor);
+        root.setBackgroundColor(Color.TRANSPARENT);
         root.setPadding(0, dp(4), 0, bottomPad);
 
         scrollView.addView(root);
@@ -347,6 +430,44 @@ public class MainActivity extends Activity {
         showMonth(m, d);
     }
 
+    private void openThemePickerDialog() {
+        final String[] keys = {"cyan", "emerald", "gold", "light"};
+        final String[] labels = {
+                "Cyber Cyan (गडद निळा ग्रेडियंट)",
+                "Emerald (गडद हिरवा ग्रेडियंट)",
+                "Royal Gold (सोनेरी-तपकिरी ग्रेडियंट)",
+                "Clean Light (स्वच्छ पांढरा ग्रेडियंट)"
+        };
+
+        int checked = 0;
+        for (int i = 0; i < keys.length; i++) {
+            if (keys[i].equals(currentTheme)) {
+                checked = i;
+                break;
+            }
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("थीम निवडा")
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    String chosen = keys[which];
+                    boolean isDark = !"light".equals(chosen);
+                    prefs.edit()
+                            .putString("theme_name", chosen)
+                            .putBoolean("dark_mode", isDark)
+                            .apply();
+                    applyThemeColors();
+                    dialog.dismiss();
+                    if (isOnMonthScreen) {
+                        showMonth(1, 1);
+                    } else {
+                        showHome();
+                    }
+                })
+                .setNegativeButton("बंद करा", null)
+                .show();
+    }
+
     private void showHome() {
         isOnMonthScreen = false;
         prepareScreen();
@@ -371,12 +492,16 @@ public class MainActivity extends Activity {
         controls.setPadding(dp(12), dp(8), dp(12), dp(8));
 
         Switch modeSwitch = new Switch(this);
-        boolean isDark = prefs.getBoolean("dark_mode", true);
+        boolean isDark = !"light".equals(currentTheme);
         modeSwitch.setChecked(isDark);
         modeSwitch.setText(isDark ? "Dark मोड" : "Light मोड");
         modeSwitch.setTextColor(textColor);
         modeSwitch.setOnCheckedChangeListener((buttonView, checked) -> {
-            prefs.edit().putBoolean("dark_mode", checked).apply();
+            String nextTheme = checked ? "cyan" : "light";
+            prefs.edit()
+                    .putString("theme_name", nextTheme)
+                    .putBoolean("dark_mode", checked)
+                    .apply();
             applyThemeColors();
             showHome();
         });
@@ -384,6 +509,17 @@ public class MainActivity extends Activity {
         controls.addView(modeSwitch, new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
         ));
+
+        TextView themeBtn = makeText("🎨 " + themeLabel(currentTheme), 12, true, textColor);
+        themeBtn.setBackground(futuristicShape(headerBgColor, 10, accentGold, 1));
+        themeBtn.setPadding(dp(8), dp(6), dp(8), dp(6));
+        themeBtn.setOnClickListener(v -> openThemePickerDialog());
+
+        LinearLayout.LayoutParams themeParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        themeParams.setMarginEnd(dp(6));
+        controls.addView(themeBtn, themeParams);
 
         int hour = prefs.getInt("reminder_hour", 7);
         int minute = prefs.getInt("reminder_minute", 0);
@@ -555,7 +691,7 @@ public class MainActivity extends Activity {
 
     private void showRestoreDialog() {
         EditText input = new EditText(this);
-        input.setHint("{\"year\":2026,\"days\":[...]}");
+        input.setHint("{\"year\":2027,\"days\":[...]}");
         input.setMinLines(4);
 
         new AlertDialog.Builder(this)
@@ -598,7 +734,8 @@ public class MainActivity extends Activity {
             JSONObject rootObj = new JSONObject();
             rootObj.put("app", "Bible_Reading_365");
             rootObj.put("year", TRACKER_YEAR);
-            rootObj.put("dark_mode", prefs.getBoolean("dark_mode", true));
+            rootObj.put("theme_name", currentTheme);
+            rootObj.put("dark_mode", !"light".equals(currentTheme));
 
             JSONArray daysArr = new JSONArray();
             for (int day = 1; day <= 365; day++) {
@@ -639,12 +776,18 @@ public class MainActivity extends Activity {
                 }
             }
 
-            if (rootObj.has("dark_mode")) {
-                editor.putBoolean("dark_mode", rootObj.optBoolean("dark_mode", true));
-                applyThemeColors();
+            if (rootObj.has("theme_name")) {
+                String t = rootObj.optString("theme_name", "cyan");
+                editor.putString("theme_name", t);
+                editor.putBoolean("dark_mode", !"light".equals(t));
+            } else if (rootObj.has("dark_mode")) {
+                boolean dark = rootObj.optBoolean("dark_mode", true);
+                editor.putBoolean("dark_mode", dark);
+                editor.putString("theme_name", dark ? "cyan" : "light");
             }
 
             editor.apply();
+            applyThemeColors();
             return true;
         } catch (Exception ex) {
             return false;
@@ -818,7 +961,7 @@ public class MainActivity extends Activity {
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(dp(12), dp(10), dp(12), dp(10));
             card.setBackground(futuristicShape(
-                    isTodayCard ? Color.rgb(24, 34, 62) : surfaceDark,
+                    isTodayCard ? todayCardColor : surfaceDark,
                     14,
                     strokeColor,
                     strokeWidth
@@ -892,7 +1035,7 @@ public class MainActivity extends Activity {
         block.setOrientation(LinearLayout.VERTICAL);
         block.setPadding(dp(10), dp(8), dp(10), dp(8));
         block.setBackground(futuristicShape(
-                done ? Color.rgb(11, 59, 46) : Color.rgb(16, 26, 48),
+                done ? slotDoneColor : slotIdleColor,
                 10,
                 done ? accentGreen : accentCyan,
                 1
@@ -902,7 +1045,7 @@ public class MainActivity extends Activity {
         TextView label = makeText(timeLabel, 11, true, done ? accentGreen : accentCyan);
         block.addView(label);
 
-        TextView range = makeText(rangeText, 12, true, Color.WHITE);
+        TextView range = makeText(rangeText, 12, true, textColor);
         range.setPadding(0, dp(2), 0, 0);
         block.addView(range);
 
