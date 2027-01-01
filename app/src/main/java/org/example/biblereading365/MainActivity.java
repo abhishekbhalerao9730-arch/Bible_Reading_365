@@ -34,6 +34,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.Calendar;
+import java.util.Locale;
 
 public class MainActivity extends Activity {
 
@@ -106,6 +107,8 @@ public class MainActivity extends Activity {
     private LinearLayout root;
     private SharedPreferences prefs;
     private boolean isOnMonthScreen = false;
+    private int activeMonth = 1;
+    private int activeDay = 1;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -332,6 +335,32 @@ public class MainActivity extends Activity {
         return Math.min(365, globalDayOfYear(m, d));
     }
 
+    private int getCurrentMonthIndex() {
+        Calendar now = Calendar.getInstance();
+        return Math.min(12, Math.max(1, now.get(Calendar.MONTH) + 1));
+    }
+
+    private int getCompletedDaysInMonth(int month) {
+        int totalDays = daysInMonth(month);
+        int done = 0;
+        for (int dayOfMonth = 1; dayOfMonth <= totalDays; dayOfMonth++) {
+            int yearDay = Math.min(365, globalDayOfYear(month, dayOfMonth));
+            if (prefs.getBoolean("m" + yearDay, false) && prefs.getBoolean("e" + yearDay, false)) {
+                done++;
+            }
+        }
+        return done;
+    }
+
+    private String formatOverallPercent(int doneChapters, int totalChapters) {
+        if (doneChapters <= 0 || totalChapters <= 0) return "0%";
+        double pct = (doneChapters * 100.0) / totalChapters;
+        if (pct < 1.0) {
+            return String.format(Locale.US, "%.1f%%", pct);
+        }
+        return Math.round(pct) + "%";
+    }
+
     private int completedChapters() {
         int total = 0;
         for (int day = 1; day <= 365; day++) {
@@ -459,7 +488,7 @@ public class MainActivity extends Activity {
                     applyThemeColors();
                     dialog.dismiss();
                     if (isOnMonthScreen) {
-                        showMonth(1, 1);
+                        showMonth(activeMonth, activeDay);
                     } else {
                         showHome();
                     }
@@ -577,25 +606,64 @@ public class MainActivity extends Activity {
         GridLayout grid = new GridLayout(this);
         grid.setColumnCount(3);
 
+        int currentMonth = getCurrentMonthIndex();
+
         for (int month = 1; month <= 12; month++) {
             final int selectedMonth = month;
             int totalDays = daysInMonth(month);
+            int doneDays = getCompletedDaysInMonth(month);
+            boolean isCurrentMonth = (month == currentMonth);
 
             LinearLayout tile = new LinearLayout(this);
             tile.setOrientation(LinearLayout.VERTICAL);
             tile.setGravity(Gravity.CENTER);
-            tile.setBackground(futuristicShape(surfaceDark, 12, accentCyan, 1));
-            tile.setPadding(dp(6), dp(8), dp(6), dp(8));
+            tile.setBackground(futuristicShape(
+                    isCurrentMonth ? todayCardColor : surfaceDark,
+                    12,
+                    isCurrentMonth ? accentGold : (doneDays == totalDays ? accentGreen : accentCyan),
+                    isCurrentMonth ? 2 : 1
+            ));
+            tile.setPadding(dp(6), dp(7), dp(6), dp(7));
             tile.setOnClickListener(v -> showMonth(selectedMonth, 1));
 
-            TextView mName = makeText(MONTH_NAMES[month - 1], 14, true, textColor);
-            TextView mDays = makeText(totalDays + " दिवस", 11, false, accentCyan);
+            TextView mName = makeText(
+                    (isCurrentMonth ? "★ " : "") + MONTH_NAMES[month - 1],
+                    13, true, isCurrentMonth ? accentGold : textColor
+            );
+            TextView mDays = makeText(doneDays + "/" + totalDays + " पूर्ण", 10, false, accentCyan);
+            mDays.setPadding(0, dp(1), 0, dp(4));
+
+            // बारीक प्रोग्रेस बार
+            LinearLayout barTrack = new LinearLayout(this);
+            barTrack.setOrientation(LinearLayout.HORIZONTAL);
+            barTrack.setBackground(futuristicShape(borderIdle, 4, Color.TRANSPARENT, 0));
+
+            float ratio = totalDays > 0 ? Math.min(1f, Math.max(0f, (float) doneDays / totalDays)) : 0f;
+            if (ratio > 0f) {
+                View barFill = new View(this);
+                barFill.setBackground(futuristicShape(
+                        doneDays == totalDays ? accentGreen : (isCurrentMonth ? accentGold : accentCyan),
+                        4, Color.TRANSPARENT, 0
+                ));
+                barTrack.addView(barFill, new LinearLayout.LayoutParams(0, dp(4), ratio));
+            }
+            if (ratio < 1f) {
+                View barEmpty = new View(this);
+                barTrack.addView(barEmpty, new LinearLayout.LayoutParams(0, dp(4), 1f - ratio));
+            }
+
             tile.addView(mName);
             tile.addView(mDays);
 
+            LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(4)
+            );
+            barParams.setMargins(dp(4), 0, dp(4), 0);
+            tile.addView(barTrack, barParams);
+
             GridLayout.LayoutParams params = new GridLayout.LayoutParams();
             params.width = 0;
-            params.height = dp(62);
+            params.height = dp(68);
             params.columnSpec = GridLayout.spec((month - 1) % 3, 1f);
             params.rowSpec = GridLayout.spec((month - 1) / 3);
             params.setMargins(dp(4), dp(4), dp(4), dp(4));
@@ -610,7 +678,7 @@ public class MainActivity extends Activity {
         root.addView(totalTitle);
 
         int doneChapters = completedChapters();
-        int percent = (int) ((doneChapters * 100.0f) / TOTAL_PLAN_CHAPTERS);
+        String percentText = formatOverallPercent(doneChapters, TOTAL_PLAN_CHAPTERS);
 
         int todayYearDay = getTodayYearDay();
         int curStreak = currentStreak(todayYearDay);
@@ -628,7 +696,7 @@ public class MainActivity extends Activity {
         totalCard.addView(count);
 
         TextView meta = makeText(
-                doneChapters + " / " + TOTAL_PLAN_CHAPTERS + " अध्याय (" + percent + "%) • 66 पुस्तके",
+                doneChapters + " / " + TOTAL_PLAN_CHAPTERS + " अध्याय (" + percentText + ") • 66 पुस्तके",
                 12, false, accentCyan
         );
         meta.setGravity(Gravity.CENTER);
@@ -900,6 +968,8 @@ public class MainActivity extends Activity {
 
     private void showMonth(int month, int targetDay) {
         isOnMonthScreen = true;
+        activeMonth = month;
+        activeDay = targetDay;
         prepareScreen();
 
         LinearLayout header = new LinearLayout(this);
@@ -920,13 +990,7 @@ public class MainActivity extends Activity {
         ));
 
         int totalDays = daysInMonth(month);
-        int completedDays = 0;
-        for (int dayOfMonth = 1; dayOfMonth <= totalDays; dayOfMonth++) {
-            int yearDay = Math.min(365, globalDayOfYear(month, dayOfMonth));
-            if (prefs.getBoolean("m" + yearDay, false) && prefs.getBoolean("e" + yearDay, false)) {
-                completedDays++;
-            }
-        }
+        int completedDays = getCompletedDaysInMonth(month);
 
         TextView daysBadge = makeText(completedDays + "/" + totalDays + " पूर्ण", 12, true, accentCyan);
         daysBadge.setPadding(dp(8), dp(6), dp(8), dp(6));
