@@ -1,6 +1,7 @@
 package org.example.biblereading365;
 
 import android.Manifest;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlarmManager;
 import android.app.AlertDialog;
@@ -15,13 +16,18 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.view.animation.LinearInterpolator;
 import android.widget.EditText;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
@@ -33,8 +39,11 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.text.SimpleDateFormat;
 import java.util.Calendar;
+import java.util.Date;
 import java.util.Locale;
+import java.util.Random;
 
 public class MainActivity extends Activity {
 
@@ -45,6 +54,8 @@ public class MainActivity extends Activity {
     private static final int TRACKER_YEAR = 2027;
     private static final int TOTAL_BIBLE_CHAPTERS = 1189;
     private static final int TOTAL_PLAN_CHAPTERS = 365 * 7;
+    private static final int PSALMS_BOOK_INDEX = 18;
+    private static final int PSALM_119_CHAPTER = 119;
 
     private static final String[] MONTH_NAMES = {
             "जानेवारी", "फेब्रुवारी", "मार्च", "एप्रिल", "मे", "जून",
@@ -117,7 +128,12 @@ public class MainActivity extends Activity {
         applyThemeColors();
         createNotificationChannel(this);
         ensureNotificationPermission();
-        showHome();
+
+        if (getReaderName().isEmpty()) {
+            showNameSignInScreen();
+        } else {
+            showHome();
+        }
     }
 
     @Override
@@ -153,6 +169,96 @@ public class MainActivity extends Activity {
                 );
             }
         }
+    }
+
+    private String getReaderName() {
+        return prefs.getString("reader_name", "").trim();
+    }
+
+    private void showNameSignInScreen() {
+        isOnMonthScreen = false;
+        prepareScreen();
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setBackground(futuristicShape(surfaceDark, 16, accentCyan, 1));
+        box.setPadding(dp(20), dp(28), dp(20), dp(28));
+
+        TextView icon = makeText("📖", 42, true, textColor);
+        icon.setGravity(Gravity.CENTER);
+        box.addView(icon);
+
+        TextView heading = makeText("स्वागत आहे", 24, true, textColor);
+        heading.setGravity(Gravity.CENTER);
+        heading.setPadding(0, dp(8), 0, dp(4));
+        box.addView(heading);
+
+        TextView sub = makeText("सर्टिफिकेट आणि रोजच्या ओळखीसाठी तुमचे नाव टाका", 13, false, accentCyan);
+        sub.setGravity(Gravity.CENTER);
+        sub.setPadding(0, 0, 0, dp(16));
+        box.addView(sub);
+
+        EditText nameInput = new EditText(this);
+        nameInput.setHint("तुमचे नाव");
+        nameInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        nameInput.setTextColor(textColor);
+        nameInput.setHintTextColor(Color.GRAY);
+        nameInput.setBackground(futuristicShape(bgBottomColor, 10, accentCyan, 1));
+        nameInput.setPadding(dp(14), dp(12), dp(14), dp(12));
+        box.addView(nameInput);
+
+        TextView continueBtn = makeText("पुढे चला →", 15, true, Color.WHITE);
+        continueBtn.setGravity(Gravity.CENTER);
+        continueBtn.setBackground(futuristicShape(cardColor, 12, accentCyan, 1));
+        continueBtn.setPadding(dp(16), dp(12), dp(16), dp(12));
+        continueBtn.setOnClickListener(v -> {
+            String entered = nameInput.getText().toString().trim();
+            if (entered.isEmpty()) {
+                Toast.makeText(this, "कृपया नाव टाका", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            prefs.edit().putString("reader_name", entered).apply();
+            showHome();
+        });
+
+        LinearLayout.LayoutParams btnParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        btnParams.setMargins(0, dp(16), 0, 0);
+        box.addView(continueBtn, btnParams);
+
+        LinearLayout.LayoutParams boxParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        boxParams.setMargins(0, dp(48), 0, 0);
+        root.addView(box, boxParams);
+    }
+
+    private void showEditNameDialog(Runnable onSaved) {
+        EditText input = new EditText(this);
+        input.setText(getReaderName());
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        input.setSelection(input.getText().length());
+
+        new AlertDialog.Builder(this)
+                .setTitle("नाव बदला")
+                .setView(input)
+                .setPositiveButton("सेव्ह करा", (d, w) -> {
+                    String updated = input.getText().toString().trim();
+                    if (!updated.isEmpty()) {
+                        prefs.edit().putString("reader_name", updated).apply();
+                        if (onSaved != null) {
+                            onSaved.run();
+                        } else if (isOnMonthScreen) {
+                            showMonth(activeMonth, activeDay);
+                        } else {
+                            showHome();
+                        }
+                    }
+                })
+                .setNegativeButton("रद्द", null)
+                .show();
     }
 
     private String resolveThemeName() {
@@ -352,6 +458,21 @@ public class MainActivity extends Activity {
         return done;
     }
 
+    private int getCompletedDaysCount() {
+        int done = 0;
+        for (int day = 1; day <= 365; day++) {
+            if (isDayCompleted(day)) done++;
+        }
+        return done;
+    }
+
+    private String getTierLabel(int completedDays) {
+        if (completedDays >= 341) return "💎 Platinum";
+        if (completedDays >= 181) return "🥇 Gold";
+        if (completedDays >= 91) return "🥈 Silver";
+        return "🥉 Bronze";
+    }
+
     private String formatOverallPercent(int doneChapters, int totalChapters) {
         if (doneChapters <= 0 || totalChapters <= 0) return "0%";
         double pct = (doneChapters * 100.0) / totalChapters;
@@ -436,6 +557,16 @@ public class MainActivity extends Activity {
 
             int bookChapters = BIBLE_CHAPTERS[bookIdx];
             int startCh = (idx - acc) + 1;
+
+            // स्तोत्रसंहिता 119 आल्यास त्या स्लॉटमध्ये फक्त 1च अध्याय दाखवा
+            if (bookIdx == PSALMS_BOOK_INDEX && startCh == PSALM_119_CHAPTER) {
+                if (sb.length() > 0) {
+                    sb.append(" + ");
+                }
+                sb.append(BIBLE_BOOKS[bookIdx]).append(" ").append(PSALM_119_CHAPTER);
+                break;
+            }
+
             int availableInBook = bookChapters - startCh + 1;
             int take = Math.min(remaining, availableInBook);
             int endCh = startCh + take - 1;
@@ -501,17 +632,27 @@ public class MainActivity extends Activity {
         isOnMonthScreen = false;
         prepareScreen();
 
-        TextView logo = makeText("📖", 34, true, textColor);
-        logo.setGravity(Gravity.CENTER);
-        root.addView(logo);
+        String readerName = getReaderName();
+
+        TextView nameChip = makeText("👤 " + readerName + "  •  बदला", 12, true, accentGold);
+        nameChip.setGravity(Gravity.CENTER);
+        nameChip.setBackground(futuristicShape(surfaceDark, 20, accentGold, 1));
+        nameChip.setPadding(dp(14), dp(5), dp(14), dp(5));
+        nameChip.setOnClickListener(v -> showEditNameDialog(null));
+        LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        chipParams.gravity = Gravity.CENTER_HORIZONTAL;
+        root.addView(nameChip, chipParams);
 
         TextView title = makeText("Daily Reading Tracker", 22, true, textColor);
         title.setGravity(Gravity.CENTER);
+        title.setPadding(0, dp(6), 0, 0);
         root.addView(title);
 
         TextView subtitle = makeText("दररोज सकाळी 3 • संध्याकाळी 4 अध्याय", 13, false, accentCyan);
         subtitle.setGravity(Gravity.CENTER);
-        subtitle.setPadding(0, dp(4), 0, dp(12));
+        subtitle.setPadding(0, dp(2), 0, dp(10));
         root.addView(subtitle);
 
         LinearLayout controls = new LinearLayout(this);
@@ -633,7 +774,6 @@ public class MainActivity extends Activity {
             TextView mDays = makeText(doneDays + "/" + totalDays + " पूर्ण", 10, false, accentCyan);
             mDays.setPadding(0, dp(1), 0, dp(4));
 
-            // बारीक प्रोग्रेस बार
             LinearLayout barTrack = new LinearLayout(this);
             barTrack.setOrientation(LinearLayout.HORIZONTAL);
             barTrack.setBackground(futuristicShape(borderIdle, 4, Color.TRANSPARENT, 0));
@@ -678,6 +818,8 @@ public class MainActivity extends Activity {
         root.addView(totalTitle);
 
         int doneChapters = completedChapters();
+        int doneDaysCount = getCompletedDaysCount();
+        String tierLabel = getTierLabel(doneDaysCount);
         String percentText = formatOverallPercent(doneChapters, TOTAL_PLAN_CHAPTERS);
 
         int todayYearDay = getTodayYearDay();
@@ -691,8 +833,13 @@ public class MainActivity extends Activity {
         totalCard.setBackground(futuristicShape(totalCardColor, 12, accentCyan, 1));
         totalCard.setPadding(dp(12), dp(12), dp(12), dp(12));
 
+        TextView tierBadge = makeText(tierLabel + " • " + doneDaysCount + "/365 दिवस", 12, true, accentGold);
+        tierBadge.setGravity(Gravity.CENTER);
+        totalCard.addView(tierBadge);
+
         TextView count = makeText(doneChapters + " अध्याय पूर्ण", 16, true, textColor);
         count.setGravity(Gravity.CENTER);
+        count.setPadding(0, dp(2), 0, 0);
         totalCard.addView(count);
 
         TextView meta = makeText(
@@ -721,7 +868,217 @@ public class MainActivity extends Activity {
         backlogText.setPadding(0, dp(4), 0, 0);
         totalCard.addView(backlogText);
 
+        boolean unlocked1x = doneChapters >= TOTAL_BIBLE_CHAPTERS;
+        boolean unlocked2x = doneChapters >= TOTAL_BIBLE_CHAPTERS * 2;
+
+        LinearLayout certRow = new LinearLayout(this);
+        certRow.setOrientation(LinearLayout.HORIZONTAL);
+        certRow.setPadding(0, dp(10), 0, 0);
+
+        TextView cert1xBtn = makeText(
+                unlocked1x ? "📜 1x सर्टिफिकेट" : "🔒 1x सर्टिफिकेट",
+                12, true, unlocked1x ? Color.WHITE : textColor
+        );
+        cert1xBtn.setGravity(Gravity.CENTER);
+        cert1xBtn.setBackground(futuristicShape(
+                unlocked1x ? accentGreen : surfaceDark, 10, unlocked1x ? accentGold : borderIdle, 1
+        ));
+        cert1xBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
+        cert1xBtn.setOnClickListener(v -> {
+            if (!unlocked1x) {
+                Toast.makeText(this, "1,189 अध्याय पूर्ण झाल्यावर अनलॉक होईल", Toast.LENGTH_SHORT).show();
+            } else {
+                showCertificateDialog(false, doneChapters);
+            }
+        });
+
+        LinearLayout.LayoutParams c1Params = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+        );
+        c1Params.setMarginEnd(dp(4));
+
+        TextView cert2xBtn = makeText(
+                unlocked2x ? "💎 2x Platinum" : "🔒 2x Platinum",
+                12, true, unlocked2x ? Color.BLACK : textColor
+        );
+        cert2xBtn.setGravity(Gravity.CENTER);
+        cert2xBtn.setBackground(futuristicShape(
+                unlocked2x ? accentGold : surfaceDark, 10, accentGold, 1
+        ));
+        cert2xBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
+        cert2xBtn.setOnClickListener(v -> {
+            if (!unlocked2x) {
+                Toast.makeText(this, "2,378 अध्याय पूर्ण झाल्यावर अनलॉक होईल", Toast.LENGTH_SHORT).show();
+            } else {
+                showCertificateDialog(true, doneChapters);
+            }
+        });
+
+        LinearLayout.LayoutParams c2Params = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+        );
+        c2Params.setMarginStart(dp(4));
+
+        certRow.addView(cert1xBtn, c1Params);
+        certRow.addView(cert2xBtn, c2Params);
+        totalCard.addView(certRow);
+
         root.addView(totalCard);
+    }
+
+    private void showCertificateDialog(boolean isPlatinum, int doneChapters) {
+        String name = getReaderName();
+        String dateStr = new SimpleDateFormat("dd MMM yyyy", new Locale("mr", "IN")).format(new Date());
+        String ribbonText = isPlatinum ? "🎀 PLATINUM 2x" : "🎀 1x पूर्ण";
+        String certTitle = isPlatinum ? "Platinum वाचन प्रमाणपत्र" : "बायबल वाचन प्रमाणपत्र";
+        String greeting = isPlatinum
+                ? "अभिनंदन! तुम्ही 2 वेळा पूर्ण बायबल वाचन टप्पा गाठला आहे."
+                : "अभिनंदन! तुम्ही 1 वेळा पूर्ण बायबल वाचन टप्पा गाठला आहे.";
+
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setGravity(Gravity.CENTER);
+        wrap.setBackground(futuristicShape(
+                surfaceDark, 16, isPlatinum ? accentGold : accentCyan, 2
+        ));
+        wrap.setPadding(dp(12), dp(12), dp(12), dp(16));
+
+        ConfettiRibbonView animView = new ConfettiRibbonView(this, ribbonText, isPlatinum);
+        wrap.addView(animView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(120)
+        ));
+
+        TextView titleTv = makeText(certTitle, 18, true, isPlatinum ? accentGold : accentCyan);
+        titleTv.setGravity(Gravity.CENTER);
+        wrap.addView(titleTv);
+
+        TextView nameTv = makeText(name, 22, true, textColor);
+        nameTv.setGravity(Gravity.CENTER);
+        nameTv.setPadding(0, dp(6), 0, dp(4));
+        wrap.addView(nameTv);
+
+        TextView greetTv = makeText(greeting, 12, false, textColor);
+        greetTv.setGravity(Gravity.CENTER);
+        wrap.addView(greetTv);
+
+        TextView metaTv = makeText(
+                "पूर्ण अध्याय: " + doneChapters + "  •  तारीख: " + dateStr,
+                11, true, accentGreen
+        );
+        metaTv.setGravity(Gravity.CENTER);
+        metaTv.setPadding(0, dp(8), 0, 0);
+        wrap.addView(metaTv);
+
+        String shareText = certTitle + "\nनाव: " + name + "\n" + greeting + "\nअध्याय: " + doneChapters + " (" + dateStr + ")";
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(wrap)
+                .setPositiveButton("शेअर करा", (d, w) -> {
+                    Intent share = new Intent(Intent.ACTION_SEND);
+                    share.setType("text/plain");
+                    share.putExtra(Intent.EXTRA_TEXT, shareText);
+                    startActivity(Intent.createChooser(share, "प्रमाणपत्र शेअर करा"));
+                })
+                .setNeutralButton("नाव बदला", null)
+                .setNegativeButton("बंद", null)
+                .create();
+
+        dialog.setOnShowListener(d -> {
+            View neutral = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+            if (neutral != null) {
+                neutral.setOnClickListener(v -> {
+                    dialog.dismiss();
+                    showEditNameDialog(() -> showCertificateDialog(isPlatinum, doneChapters));
+                });
+            }
+        });
+
+        dialog.setOnDismissListener(d -> animView.stopAnimation());
+        dialog.show();
+    }
+
+    private static class ConfettiRibbonView extends View {
+        private final String ribbonLabel;
+        private final boolean platinum;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Random random = new Random(42);
+        private final float[] px = new float[28];
+        private final float[] py = new float[28];
+        private final int[] colors;
+        private final ValueAnimator animator;
+        private float progress = 0f;
+
+        ConfettiRibbonView(Context context, String ribbonLabel, boolean platinum) {
+            super(context);
+            this.ribbonLabel = ribbonLabel;
+            this.platinum = platinum;
+            this.colors = platinum
+                    ? new int[]{Color.rgb(250, 204, 21), Color.rgb(0, 229, 255), Color.rgb(244, 114, 182), Color.rgb(16, 185, 129)}
+                    : new int[]{Color.rgb(0, 229, 255), Color.rgb(16, 185, 129), Color.rgb(250, 204, 21), Color.rgb(96, 165, 250)};
+
+            for (int i = 0; i < px.length; i++) {
+                px[i] = random.nextFloat();
+                py[i] = random.nextFloat();
+            }
+
+            animator = ValueAnimator.ofFloat(0f, 1f);
+            animator.setDuration(2200);
+            animator.setRepeatCount(ValueAnimator.INFINITE);
+            animator.setInterpolator(new LinearInterpolator());
+            animator.addUpdateListener(a -> {
+                progress = (float) a.getAnimatedValue();
+                invalidate();
+            });
+            animator.start();
+        }
+
+        void stopAnimation() {
+            animator.cancel();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            stopAnimation();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth();
+            float h = getHeight();
+
+            for (int i = 0; i < px.length; i++) {
+                float x = px[i] * w;
+                float y = ((py[i] + progress * (0.4f + (i % 3) * 0.25f)) % 1f) * h;
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(colors[i % colors.length]);
+                canvas.drawCircle(x, y, 4f + (i % 3) * 2.2f, paint);
+            }
+
+            float bannerW = Math.min(w * 0.78f, 440f);
+            float left = (w - bannerW) / 2f;
+            float top = h * 0.36f;
+            float bottom = top + 56f;
+
+            Path ribbon = new Path();
+            ribbon.moveTo(left, top);
+            ribbon.lineTo(left + bannerW, top);
+            ribbon.lineTo(left + bannerW - 18f, (top + bottom) / 2f);
+            ribbon.lineTo(left + bannerW, bottom);
+            ribbon.lineTo(left, bottom);
+            ribbon.lineTo(left + 18f, (top + bottom) / 2f);
+            ribbon.close();
+
+            paint.setColor(platinum ? Color.rgb(180, 120, 14) : Color.rgb(2, 132, 199));
+            canvas.drawPath(ribbon, paint);
+
+            paint.setColor(Color.WHITE);
+            paint.setTextSize(26f);
+            paint.setFakeBoldText(true);
+            paint.setTextAlign(Paint.Align.CENTER);
+            canvas.drawText(ribbonLabel, w / 2f, top + 37f, paint);
+        }
     }
 
     private void openBackupRestoreDialog() {
@@ -802,6 +1159,7 @@ public class MainActivity extends Activity {
             JSONObject rootObj = new JSONObject();
             rootObj.put("app", "Bible_Reading_365");
             rootObj.put("year", TRACKER_YEAR);
+            rootObj.put("reader_name", getReaderName());
             rootObj.put("theme_name", currentTheme);
             rootObj.put("dark_mode", !"light".equals(currentTheme));
 
@@ -841,6 +1199,13 @@ public class MainActivity extends Activity {
                 if (day >= 1 && day <= 365) {
                     editor.putBoolean("m" + day, item.optBoolean("m", false));
                     editor.putBoolean("e" + day, item.optBoolean("e", false));
+                }
+            }
+
+            if (rootObj.has("reader_name")) {
+                String savedName = rootObj.optString("reader_name", "").trim();
+                if (!savedName.isEmpty()) {
+                    editor.putString("reader_name", savedName);
                 }
             }
 
