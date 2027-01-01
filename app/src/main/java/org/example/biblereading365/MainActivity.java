@@ -16,12 +16,14 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
@@ -36,9 +38,13 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.core.content.FileProvider;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
@@ -49,8 +55,14 @@ public class MainActivity extends Activity {
 
     private static final String PREFS_NAME = "BibleProgress";
     private static final String CHANNEL_ID = "reading_reminder_channel";
-    private static final int REMINDER_REQUEST_CODE = 1001;
+    private static final String EXTRA_SLOT = "reminder_slot";
+    private static final String SLOT_MORNING = "morning";
+    private static final String SLOT_EVENING = "evening";
+
+    private static final int REMINDER_MORNING_CODE = 1001;
+    private static final int REMINDER_EVENING_CODE = 1002;
     private static final int REQUEST_POST_NOTIFICATIONS = 2002;
+
     private static final int TRACKER_YEAR = 2027;
     private static final int TOTAL_BIBLE_CHAPTERS = 1189;
     private static final int TOTAL_PLAN_CHAPTERS = 365 * 7;
@@ -117,7 +129,9 @@ public class MainActivity extends Activity {
     private ScrollView scrollView;
     private LinearLayout root;
     private SharedPreferences prefs;
+
     private boolean isOnMonthScreen = false;
+    private boolean showOnlyPendingDays = false;
     private int activeMonth = 1;
     private int activeDay = 1;
 
@@ -125,6 +139,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        migrateLegacyReminderPrefs();
         applyThemeColors();
         createNotificationChannel(this);
         ensureNotificationPermission();
@@ -133,6 +148,19 @@ public class MainActivity extends Activity {
             showNameSignInScreen();
         } else {
             showHome();
+        }
+    }
+
+    private void migrateLegacyReminderPrefs() {
+        if (!prefs.contains("reminder_morning_enabled") && prefs.contains("reminder_enabled")) {
+            prefs.edit()
+                    .putBoolean("reminder_morning_enabled", prefs.getBoolean("reminder_enabled", false))
+                    .putInt("reminder_morning_hour", prefs.getInt("reminder_hour", 7))
+                    .putInt("reminder_morning_minute", prefs.getInt("reminder_minute", 0))
+                    .putBoolean("reminder_evening_enabled", false)
+                    .putInt("reminder_evening_hour", 20)
+                    .putInt("reminder_evening_minute", 0)
+                    .apply();
         }
     }
 
@@ -458,6 +486,18 @@ public class MainActivity extends Activity {
         return done;
     }
 
+    private int getPendingDaysInMonth(int month) {
+        int totalDays = daysInMonth(month);
+        int pending = 0;
+        for (int dayOfMonth = 1; dayOfMonth <= totalDays; dayOfMonth++) {
+            int yearDay = Math.min(365, globalDayOfYear(month, dayOfMonth));
+            if (!isDayCompleted(yearDay)) {
+                pending++;
+            }
+        }
+        return pending;
+    }
+
     private int getCompletedDaysCount() {
         int done = 0;
         for (int day = 1; day <= 365; day++) {
@@ -480,6 +520,14 @@ public class MainActivity extends Activity {
             return String.format(Locale.US, "%.1f%%", pct);
         }
         return Math.round(pct) + "%";
+    }
+
+    private int milestoneLevel(int doneChapters) {
+        int pct = (doneChapters * 100) / TOTAL_PLAN_CHAPTERS;
+        if (pct >= 75) return 75;
+        if (pct >= 50) return 50;
+        if (pct >= 25) return 25;
+        return 0;
     }
 
     private int slotChapterCount(int startGlobalChapter, int count) {
@@ -697,12 +745,12 @@ public class MainActivity extends Activity {
         controls.setOrientation(LinearLayout.HORIZONTAL);
         controls.setGravity(Gravity.CENTER_VERTICAL);
         controls.setBackground(futuristicShape(surfaceDark, 12, accentCyan, 1));
-        controls.setPadding(dp(12), dp(8), dp(12), dp(8));
+        controls.setPadding(dp(10), dp(8), dp(10), dp(8));
 
         Switch modeSwitch = new Switch(this);
         boolean isDark = !"light".equals(currentTheme);
         modeSwitch.setChecked(isDark);
-        modeSwitch.setText(isDark ? "Dark मोड" : "Light मोड");
+        modeSwitch.setText(isDark ? "Dark" : "Light");
         modeSwitch.setTextColor(textColor);
         modeSwitch.setOnCheckedChangeListener((buttonView, checked) -> {
             String nextTheme = checked ? "cyan" : "light";
@@ -713,32 +761,33 @@ public class MainActivity extends Activity {
             applyThemeColors();
             showHome();
         });
-
         controls.addView(modeSwitch, new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
         ));
 
-        TextView themeBtn = makeText("🎨 " + themeLabel(currentTheme), 12, true, textColor);
+        TextView themeBtn = makeText("🎨 " + themeLabel(currentTheme), 11, true, textColor);
         themeBtn.setBackground(futuristicShape(headerBgColor, 10, accentGold, 1));
         themeBtn.setPadding(dp(8), dp(6), dp(8), dp(6));
         themeBtn.setOnClickListener(v -> openThemePickerDialog());
-
         LinearLayout.LayoutParams themeParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
         themeParams.setMarginEnd(dp(6));
         controls.addView(themeBtn, themeParams);
 
-        int hour = prefs.getInt("reminder_hour", 7);
-        int minute = prefs.getInt("reminder_minute", 0);
-        boolean reminderEnabled = prefs.getBoolean("reminder_enabled", false);
+        boolean mEnabled = prefs.getBoolean("reminder_morning_enabled", false);
+        int mHour = prefs.getInt("reminder_morning_hour", 7);
+        int mMin = prefs.getInt("reminder_morning_minute", 0);
+        boolean eEnabled = prefs.getBoolean("reminder_evening_enabled", false);
+        int eHour = prefs.getInt("reminder_evening_hour", 20);
+        int eMin = prefs.getInt("reminder_evening_minute", 0);
 
-        TextView reminderBtn = makeText(
-                (reminderEnabled ? "🔔 " : "🔕 ") + String.format("%02d:%02d", hour, minute),
-                13, true, Color.WHITE
-        );
+        String remLabel = (mEnabled || eEnabled ? "🔔 " : "🔕 ")
+                + String.format(Locale.US, "%02d:%02d/%02d:%02d", mHour, mMin, eHour, eMin);
+
+        TextView reminderBtn = makeText(remLabel, 11, true, Color.WHITE);
         reminderBtn.setBackground(futuristicShape(cardColor, 10, accentCyan, 1));
-        reminderBtn.setPadding(dp(10), dp(7), dp(10), dp(7));
+        reminderBtn.setPadding(dp(8), dp(6), dp(8), dp(6));
         reminderBtn.setOnClickListener(v -> openReminderDialog());
         controls.addView(reminderBtn);
 
@@ -859,6 +908,7 @@ public class MainActivity extends Activity {
         int doneDaysCount = getCompletedDaysCount();
         String tierLabel = getTierLabel(doneDaysCount);
         String percentText = formatOverallPercent(doneChapters, TOTAL_PLAN_CHAPTERS);
+        int pctInt = (doneChapters * 100) / TOTAL_PLAN_CHAPTERS;
 
         int todayYearDay = getTodayYearDay();
         int curStreak = currentStreak(todayYearDay);
@@ -887,6 +937,15 @@ public class MainActivity extends Activity {
         meta.setGravity(Gravity.CENTER);
         meta.setPadding(0, dp(4), 0, 0);
         totalCard.addView(meta);
+
+        String milestonesStr = "टप्पे: "
+                + (pctInt >= 25 ? "✅ 25%" : "⏳ 25%") + "  •  "
+                + (pctInt >= 50 ? "✅ 50%" : "⏳ 50%") + "  •  "
+                + (pctInt >= 75 ? "✅ 75%" : "⏳ 75%");
+        TextView milestoneTv = makeText(milestonesStr, 11, true, accentGold);
+        milestoneTv.setGravity(Gravity.CENTER);
+        milestoneTv.setPadding(0, dp(5), 0, 0);
+        totalCard.addView(milestoneTv);
 
         TextView streakText = makeText(
                 "🔥 सलग " + curStreak + " दिवस • सर्वोत्तम " + maxStreak + " दिवस",
@@ -1007,16 +1066,9 @@ public class MainActivity extends Activity {
         metaTv.setPadding(0, dp(8), 0, 0);
         wrap.addView(metaTv);
 
-        String shareText = certTitle + "\nनाव: " + name + "\n" + greeting + "\nअध्याय: " + doneChapters + " (" + dateStr + ")";
-
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setView(wrap)
-                .setPositiveButton("शेअर करा", (d, w) -> {
-                    Intent share = new Intent(Intent.ACTION_SEND);
-                    share.setType("text/plain");
-                    share.putExtra(Intent.EXTRA_TEXT, shareText);
-                    startActivity(Intent.createChooser(share, "प्रमाणपत्र शेअर करा"));
-                })
+                .setPositiveButton("इमेज शेअर करा", (d, w) -> shareCertificateImage(wrap, isPlatinum ? "cert_2x" : "cert_1x"))
                 .setNeutralButton("नाव बदला", null)
                 .setNegativeButton("बंद", null)
                 .create();
@@ -1033,6 +1085,40 @@ public class MainActivity extends Activity {
 
         dialog.setOnDismissListener(d -> animView.stopAnimation());
         dialog.show();
+    }
+
+    private void shareCertificateImage(View cardView, String baseName) {
+        try {
+            int w = cardView.getWidth();
+            int h = cardView.getHeight();
+            if (w <= 0 || h <= 0) {
+                Toast.makeText(this, "कार्ड तयार होऊ शकले नाही", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bmp);
+            cardView.draw(canvas);
+
+            File dir = new File(getCacheDir(), "certificates");
+            if (!dir.exists() && !dir.mkdirs()) {
+                Toast.makeText(this, "फोल्डर तयार होऊ शकले नाही", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            File outFile = new File(dir, baseName + "_" + System.currentTimeMillis() + ".png");
+            try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, fos);
+            }
+            bmp.recycle();
+
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", outFile);
+            Intent share = new Intent(Intent.ACTION_SEND);
+            share.setType("image/png");
+            share.putExtra(Intent.EXTRA_STREAM, uri);
+            share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(share, "प्रमाणपत्र इमेज शेअर करा"));
+        } catch (Exception e) {
+            Toast.makeText(this, "इमेज शेअर करताना अडचण आली", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private static class ConfettiRibbonView extends View {
@@ -1266,62 +1352,84 @@ public class MainActivity extends Activity {
     }
 
     private void openReminderDialog() {
-        boolean enabled = prefs.getBoolean("reminder_enabled", false);
-        int hour = prefs.getInt("reminder_hour", 7);
-        int minute = prefs.getInt("reminder_minute", 0);
+        boolean mEnabled = prefs.getBoolean("reminder_morning_enabled", false);
+        int mHour = prefs.getInt("reminder_morning_hour", 7);
+        int mMin = prefs.getInt("reminder_morning_minute", 0);
+
+        boolean eEnabled = prefs.getBoolean("reminder_evening_enabled", false);
+        int eHour = prefs.getInt("reminder_evening_hour", 20);
+        int eMin = prefs.getInt("reminder_evening_minute", 0);
 
         String[] options = {
-                enabled ? "रिमाइंडर बंद करा" : "रिमाइंडर सुरू करा",
-                "वेळ बदला (" + String.format("%02d:%02d", hour, minute) + ")"
+                (mEnabled ? "सकाळचा रिमाइंडर बंद करा" : "सकाळचा रिमाइंडर सुरू करा")
+                        + " (" + String.format(Locale.US, "%02d:%02d", mHour, mMin) + ")",
+                "सकाळची वेळ बदला",
+                (eEnabled ? "संध्याकाळचा रिमाइंडर बंद करा" : "संध्याकाळचा रिमाइंडर सुरू करा")
+                        + " (" + String.format(Locale.US, "%02d:%02d", eHour, eMin) + ")",
+                "संध्याकाळची वेळ बदला"
         };
 
         new AlertDialog.Builder(this)
-                .setTitle("दैनिक रिमाइंडर")
+                .setTitle("सकाळी व संध्याकाळी रिमाइंडर्स")
                 .setItems(options, (dialog, which) -> {
+                    ensureNotificationPermission();
                     if (which == 0) {
-                        boolean nextState = !enabled;
-                        prefs.edit().putBoolean("reminder_enabled", nextState).apply();
-                        if (nextState) {
-                            ensureNotificationPermission();
-                            scheduleReminderStatic(this, hour, minute);
-                            Toast.makeText(this, "रिमाइंडर सुरू केला", Toast.LENGTH_SHORT).show();
-                        } else {
-                            cancelReminderStatic(this);
-                            Toast.makeText(this, "रिमाइंडर बंद केला", Toast.LENGTH_SHORT).show();
-                        }
+                        boolean next = !mEnabled;
+                        prefs.edit().putBoolean("reminder_morning_enabled", next).apply();
+                        if (next) scheduleSlotReminder(this, SLOT_MORNING, mHour, mMin);
+                        else cancelSlotReminder(this, SLOT_MORNING);
+                        showHome();
+                    } else if (which == 1) {
+                        new TimePickerDialog(this, (view, h, m) -> {
+                            prefs.edit()
+                                    .putInt("reminder_morning_hour", h)
+                                    .putInt("reminder_morning_minute", m)
+                                    .putBoolean("reminder_morning_enabled", true)
+                                    .apply();
+                            scheduleSlotReminder(this, SLOT_MORNING, h, m);
+                            showHome();
+                        }, mHour, mMin, true).show();
+                    } else if (which == 2) {
+                        boolean next = !eEnabled;
+                        prefs.edit().putBoolean("reminder_evening_enabled", next).apply();
+                        if (next) scheduleSlotReminder(this, SLOT_EVENING, eHour, eMin);
+                        else cancelSlotReminder(this, SLOT_EVENING);
                         showHome();
                     } else {
-                        new TimePickerDialog(this, (view, pickedHour, pickedMinute) -> {
+                        new TimePickerDialog(this, (view, h, m) -> {
                             prefs.edit()
-                                    .putInt("reminder_hour", pickedHour)
-                                    .putInt("reminder_minute", pickedMinute)
-                                    .putBoolean("reminder_enabled", true)
+                                    .putInt("reminder_evening_hour", h)
+                                    .putInt("reminder_evening_minute", m)
+                                    .putBoolean("reminder_evening_enabled", true)
                                     .apply();
-                            ensureNotificationPermission();
-                            scheduleReminderStatic(this, pickedHour, pickedMinute);
-                            Toast.makeText(this, "वेळ सेट झाली", Toast.LENGTH_SHORT).show();
+                            scheduleSlotReminder(this, SLOT_EVENING, h, m);
                             showHome();
-                        }, hour, minute, true).show();
+                        }, eHour, eMin, true).show();
                     }
                 })
                 .show();
     }
 
-    private static PendingIntent reminderPendingIntent(Context context) {
+    private static int requestCodeForSlot(String slot) {
+        return SLOT_EVENING.equals(slot) ? REMINDER_EVENING_CODE : REMINDER_MORNING_CODE;
+    }
+
+    private static PendingIntent reminderPendingIntent(Context context, String slot) {
         Intent intent = new Intent(context, ReminderReceiver.class);
+        intent.putExtra(EXTRA_SLOT, slot);
         return PendingIntent.getBroadcast(
                 context,
-                REMINDER_REQUEST_CODE,
+                requestCodeForSlot(slot),
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
     }
 
-    public static void scheduleReminderStatic(Context context, int hour, int minute) {
+    public static void scheduleSlotReminder(Context context, String slot, int hour, int minute) {
         AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarmManager == null) return;
 
-        PendingIntent pendingIntent = reminderPendingIntent(context);
+        PendingIntent pendingIntent = reminderPendingIntent(context, slot);
 
         Calendar cal = Calendar.getInstance();
         cal.set(Calendar.HOUR_OF_DAY, hour);
@@ -1347,10 +1455,10 @@ public class MainActivity extends Activity {
         }
     }
 
-    public static void cancelReminderStatic(Context context) {
+    public static void cancelSlotReminder(Context context, String slot) {
         AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarmManager == null) return;
-        alarmManager.cancel(reminderPendingIntent(context));
+        alarmManager.cancel(reminderPendingIntent(context, slot));
     }
 
     private static void createNotificationChannel(Context context) {
@@ -1365,10 +1473,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void showMonth(int month) {
-        showMonth(month, 1);
-    }
-
     private void showMonth(int month, int targetDay) {
         isOnMonthScreen = true;
         activeMonth = month;
@@ -1378,24 +1482,42 @@ public class MainActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(0, 0, 0, dp(10));
+        header.setPadding(0, 0, 0, dp(8));
 
-        TextView back = makeText("← मागे", 15, true, accentCyan);
-        back.setPadding(dp(8), dp(6), dp(12), dp(6));
+        TextView back = makeText("← मागे", 14, true, accentCyan);
+        back.setPadding(dp(8), dp(6), dp(10), dp(6));
         back.setBackground(futuristicShape(surfaceDark, 10, accentCyan, 1));
         back.setOnClickListener(v -> showHome());
         header.addView(back);
 
-        TextView title = makeText(MONTH_NAMES[month - 1], 21, true, textColor);
+        TextView title = makeText(MONTH_NAMES[month - 1], 20, true, textColor);
         title.setGravity(Gravity.CENTER);
         header.addView(title, new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
         ));
 
+        TextView filterBtn = makeText(
+                showOnlyPendingDays ? "⏳ अपूर्ण" : "📋 सर्व",
+                12, true, showOnlyPendingDays ? accentGold : accentCyan
+        );
+        filterBtn.setPadding(dp(8), dp(6), dp(8), dp(6));
+        filterBtn.setBackground(futuristicShape(
+                surfaceDark, 10, showOnlyPendingDays ? accentGold : accentCyan, 1
+        ));
+        filterBtn.setOnClickListener(v -> {
+            showOnlyPendingDays = !showOnlyPendingDays;
+            showMonth(month, 1);
+        });
+        LinearLayout.LayoutParams fParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        fParams.setMarginEnd(dp(6));
+        header.addView(filterBtn, fParams);
+
         int totalDays = daysInMonth(month);
         int completedDays = getCompletedDaysInMonth(month);
 
-        TextView daysBadge = makeText(completedDays + "/" + totalDays + " पूर्ण", 12, true, accentCyan);
+        TextView daysBadge = makeText(completedDays + "/" + totalDays, 12, true, accentCyan);
         daysBadge.setPadding(dp(8), dp(6), dp(8), dp(6));
         daysBadge.setBackground(futuristicShape(surfaceDark, 10, accentCyan, 1));
         header.addView(daysBadge);
@@ -1404,6 +1526,7 @@ public class MainActivity extends Activity {
 
         final int todayYearDay = getTodayYearDay();
         final View[] targetCardRef = new View[1];
+        int shownCount = 0;
 
         for (int dayOfMonth = 1; dayOfMonth <= totalDays; dayOfMonth++) {
             final int currentDay = dayOfMonth;
@@ -1413,8 +1536,12 @@ public class MainActivity extends Activity {
 
             boolean mDone = prefs.getBoolean(mKey, false);
             boolean eDone = prefs.getBoolean(eKey, false);
-            boolean isTodayCard = (yearDay == todayYearDay);
+            if (showOnlyPendingDays && mDone && eDone) {
+                continue;
+            }
+            shownCount++;
 
+            boolean isTodayCard = (yearDay == todayYearDay);
             int dayStartChapter = (yearDay - 1) * 7;
             String morningRange = getReadingRange(dayStartChapter, 3);
             String eveningRange = getReadingRange(dayStartChapter + 3, 4);
@@ -1429,9 +1556,7 @@ public class MainActivity extends Activity {
             card.setPadding(dp(12), dp(10), dp(12), dp(10));
             card.setBackground(futuristicShape(
                     isTodayCard ? todayCardColor : surfaceDark,
-                    14,
-                    strokeColor,
-                    strokeWidth
+                    14, strokeColor, strokeWidth
             ));
 
             LinearLayout topRow = new LinearLayout(this);
@@ -1448,7 +1573,6 @@ public class MainActivity extends Activity {
                     12, isTodayCard, isTodayCard ? accentGold : accentCyan
             );
             topRow.addView(dayLabel);
-
             card.addView(topRow);
 
             LinearLayout slotsRow = new LinearLayout(this);
@@ -1483,7 +1607,14 @@ public class MainActivity extends Activity {
             }
         }
 
-        if (targetCardRef[0] != null && targetDay > 1) {
+        if (shownCount == 0) {
+            TextView emptyTv = makeText("✅ या महिन्यातील सर्व दिवस पूर्ण झाले आहेत.", 14, true, accentGreen);
+            emptyTv.setGravity(Gravity.CENTER);
+            emptyTv.setPadding(dp(12), dp(32), dp(12), dp(32));
+            root.addView(emptyTv);
+        }
+
+        if (targetCardRef[0] != null && targetDay > 1 && !showOnlyPendingDays) {
             root.post(() -> {
                 if (scrollView != null) {
                     scrollView.smoothScrollTo(0, Math.max(0, targetCardRef[0].getTop() - dp(24)));
@@ -1522,7 +1653,12 @@ public class MainActivity extends Activity {
     private void toggleSlot(int month, int dayOfMonth, String key) {
         boolean current = prefs.getBoolean(key, false);
         if (!current) {
+            int beforeLevel = milestoneLevel(completedChapters());
             prefs.edit().putBoolean(key, true).apply();
+            int afterLevel = milestoneLevel(completedChapters());
+            if (afterLevel > beforeLevel) {
+                Toast.makeText(this, "🎉 अभिनंदन! " + afterLevel + "% टप्पा पूर्ण!", Toast.LENGTH_LONG).show();
+            }
             showMonth(month, dayOfMonth);
         } else {
             new AlertDialog.Builder(this)
@@ -1545,11 +1681,20 @@ public class MainActivity extends Activity {
             if (Intent.ACTION_BOOT_COMPLETED.equals(action)
                     || Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(action)) {
                 SharedPreferences p = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-                if (p.getBoolean("reminder_enabled", false)) {
-                    int hour = p.getInt("reminder_hour", 7);
-                    int minute = p.getInt("reminder_minute", 0);
-                    createNotificationChannel(context);
-                    scheduleReminderStatic(context, hour, minute);
+                createNotificationChannel(context);
+                if (p.getBoolean("reminder_morning_enabled", false)) {
+                    scheduleSlotReminder(
+                            context, SLOT_MORNING,
+                            p.getInt("reminder_morning_hour", 7),
+                            p.getInt("reminder_morning_minute", 0)
+                    );
+                }
+                if (p.getBoolean("reminder_evening_enabled", false)) {
+                    scheduleSlotReminder(
+                            context, SLOT_EVENING,
+                            p.getInt("reminder_evening_hour", 20),
+                            p.getInt("reminder_evening_minute", 0)
+                    );
                 }
             }
         }
@@ -1562,6 +1707,11 @@ public class MainActivity extends Activity {
                     (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;
 
+            String slot = (intent != null && intent.getStringExtra(EXTRA_SLOT) != null)
+                    ? intent.getStringExtra(EXTRA_SLOT)
+                    : SLOT_MORNING;
+            boolean isEvening = SLOT_EVENING.equals(slot);
+
             createNotificationChannel(context);
 
             android.app.Notification notification =
@@ -1569,18 +1719,22 @@ public class MainActivity extends Activity {
                             ? new android.app.Notification.Builder(context, CHANNEL_ID)
                             : new android.app.Notification.Builder(context))
                             .setSmallIcon(android.R.drawable.ic_popup_reminder)
-                            .setContentTitle("दैनिक वाचन रिमाइंडर")
-                            .setContentText("आजचे वाचन आणि टिक मार्क पूर्ण करा.")
+                            .setContentTitle(isEvening ? "संध्याकाळचे वाचन रिमाइंडर" : "सकाळचे वाचन रिमाइंडर")
+                            .setContentText(isEvening ? "संध्याकाळचे 4 अध्याय पूर्ण करा." : "सकाळचे 3 अध्याय पूर्ण करा.")
                             .setAutoCancel(true)
                             .build();
 
-            nm.notify(2001, notification);
+            nm.notify(isEvening ? 2002 : 2001, notification);
 
             SharedPreferences p = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-            if (p.getBoolean("reminder_enabled", false)) {
-                int hour = p.getInt("reminder_hour", 7);
-                int minute = p.getInt("reminder_minute", 0);
-                scheduleReminderStatic(context, hour, minute);
+            if (isEvening && p.getBoolean("reminder_evening_enabled", false)) {
+                scheduleSlotReminder(context, SLOT_EVENING,
+                        p.getInt("reminder_evening_hour", 20),
+                        p.getInt("reminder_evening_minute", 0));
+            } else if (!isEvening && p.getBoolean("reminder_morning_enabled", false)) {
+                scheduleSlotReminder(context, SLOT_MORNING,
+                        p.getInt("reminder_morning_hour", 7),
+                        p.getInt("reminder_morning_minute", 0));
             }
         }
     }
