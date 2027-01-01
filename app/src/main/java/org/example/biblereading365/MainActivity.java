@@ -20,7 +20,6 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -30,6 +29,7 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.animation.LinearInterpolator;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
@@ -58,6 +58,8 @@ public class MainActivity extends Activity {
     private static final String EXTRA_SLOT = "reminder_slot";
     private static final String SLOT_MORNING = "morning";
     private static final String SLOT_EVENING = "evening";
+    private static final String APP_INVITE_URL =
+            "https://github.com/abhishekbhalerao9730-arch/Bible_Reading_365/releases/latest";
 
     private static final int REMINDER_MORNING_CODE = 1001;
     private static final int REMINDER_EVENING_CODE = 1002;
@@ -289,6 +291,150 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    private void showProfileMenuSheet() {
+        String currentName = getReaderName();
+        boolean isDark = !"light".equals(currentTheme);
+
+        boolean mEnabled = prefs.getBoolean("reminder_morning_enabled", false);
+        int mHour = prefs.getInt("reminder_morning_hour", 7);
+        int mMin = prefs.getInt("reminder_morning_minute", 0);
+        boolean eEnabled = prefs.getBoolean("reminder_evening_enabled", false);
+        int eHour = prefs.getInt("reminder_evening_hour", 20);
+        int eMin = prefs.getInt("reminder_evening_minute", 0);
+
+        LinearLayout sheet = new LinearLayout(this);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setBackground(futuristicShape(surfaceDark, 16, accentCyan, 1));
+        sheet.setPadding(dp(16), dp(16), dp(16), dp(16));
+
+        TextView head = makeText("👤 प्रोफाइल आणि मेनू", 17, true, accentGold);
+        sheet.addView(head);
+
+        LinearLayout nameRow = new LinearLayout(this);
+        nameRow.setOrientation(LinearLayout.HORIZONTAL);
+        nameRow.setGravity(Gravity.CENTER_VERTICAL);
+        nameRow.setPadding(0, dp(10), 0, dp(12));
+
+        EditText nameEdit = new EditText(this);
+        nameEdit.setText(currentName);
+        nameEdit.setHint("तुमचे नाव");
+        nameEdit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        nameEdit.setTextColor(textColor);
+        nameEdit.setHintTextColor(Color.GRAY);
+        nameEdit.setBackground(futuristicShape(bgBottomColor, 10, accentCyan, 1));
+        nameEdit.setPadding(dp(10), dp(8), dp(10), dp(8));
+
+        LinearLayout.LayoutParams editLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+        );
+        editLp.setMarginEnd(dp(8));
+        nameRow.addView(nameEdit, editLp);
+
+        Button saveNameBtn = new Button(this);
+        saveNameBtn.setText("सेव्ह");
+        saveNameBtn.setAllCaps(false);
+        nameRow.addView(saveNameBtn);
+        sheet.addView(nameRow);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(sheet)
+                .create();
+
+        saveNameBtn.setOnClickListener(v -> {
+            String updated = nameEdit.getText().toString().trim();
+            if (updated.isEmpty()) {
+                Toast.makeText(this, "कृपया नाव टाका", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            prefs.edit().putString("reader_name", updated).apply();
+            Toast.makeText(this, "नाव सेव्ह झाले", Toast.LENGTH_SHORT).show();
+            dialog.dismiss();
+            if (isOnMonthScreen) showMonth(activeMonth, activeDay);
+            else showHome();
+        });
+
+        LinearLayout darkRow = new LinearLayout(this);
+        darkRow.setOrientation(LinearLayout.HORIZONTAL);
+        darkRow.setGravity(Gravity.CENTER_VERTICAL);
+        darkRow.setBackground(futuristicShape(headerBgColor, 10, borderIdle, 1));
+        darkRow.setPadding(dp(12), dp(8), dp(12), dp(8));
+
+        TextView darkLabel = makeText("🌙 डार्क मोड", 14, true, textColor);
+        darkRow.addView(darkLabel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        Switch darkSwitch = new Switch(this);
+        darkSwitch.setChecked(isDark);
+        darkSwitch.setOnCheckedChangeListener((btn, checked) -> {
+            String nextTheme = checked ? "cyan" : "light";
+            prefs.edit()
+                    .putString("theme_name", nextTheme)
+                    .putBoolean("dark_mode", checked)
+                    .apply();
+            applyThemeColors();
+            dialog.dismiss();
+            if (isOnMonthScreen) showMonth(activeMonth, activeDay);
+            else showHome();
+        });
+        darkRow.addView(darkSwitch);
+
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        rowLp.setMargins(0, 0, 0, dp(8));
+        sheet.addView(darkRow, rowLp);
+
+        String remSummary = String.format(Locale.US, "%02d:%02d / %02d:%02d", mHour, mMin, eHour, eMin)
+                + ((mEnabled || eEnabled) ? " (सुरू)" : " (बंद)");
+
+        addMenuItem(sheet, "🎨 थीम (" + themeLabel(currentTheme) + ")", accentCyan, () -> {
+            dialog.dismiss();
+            openThemePickerDialog();
+        });
+        addMenuItem(sheet, "🔔 रिमाइंडर (" + remSummary + ")", accentCyan, () -> {
+            dialog.dismiss();
+            openReminderDialog();
+        });
+        addMenuItem(sheet, "💾 बॅकअप / रिस्टोर", accentGreen, () -> {
+            dialog.dismiss();
+            openBackupRestoreDialog();
+        });
+        addMenuItem(sheet, "📤 शेअर अ‍ॅप (Invite Link)", accentGold, () -> {
+            dialog.dismiss();
+            shareAppInviteLink();
+        });
+        addMenuItem(sheet, "🗑️ डेटा रिसेट करा", Color.rgb(248, 113, 113), () -> {
+            dialog.dismiss();
+            confirmResetAll();
+        });
+
+        dialog.show();
+    }
+
+    private void addMenuItem(LinearLayout parent, String label, int stroke, Runnable action) {
+        TextView item = makeText(label, 14, true, textColor);
+        item.setBackground(futuristicShape(headerBgColor, 10, stroke, 1));
+        item.setPadding(dp(12), dp(11), dp(12), dp(11));
+        item.setOnClickListener(v -> action.run());
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        lp.setMargins(0, 0, 0, dp(8));
+        parent.addView(item, lp);
+    }
+
+    private void shareAppInviteLink() {
+        String text = "Daily Reading Tracker (Bible Reading 365) अ‍ॅप वापरून पहा — दररोजचे वाचन, बॅकलॉग आणि टप्पे ट्रॅक करता येतात.\n\n"
+                + "APK डाउनलोड लिंक:\n" + APP_INVITE_URL + "\n\n"
+                + "(इन्स्टॉल करताना 'Install unknown apps' परवानगी सुरू ठेवा.)";
+
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_SUBJECT, "Daily Reading Tracker APK");
+        send.putExtra(Intent.EXTRA_TEXT, text);
+        startActivity(Intent.createChooser(send, "अ‍ॅप लिंक शेअर करा"));
+    }
+
     private String resolveThemeName() {
         String saved = prefs.getString("theme_name", null);
         if (saved != null) return saved;
@@ -484,18 +630,6 @@ public class MainActivity extends Activity {
             }
         }
         return done;
-    }
-
-    private int getPendingDaysInMonth(int month) {
-        int totalDays = daysInMonth(month);
-        int pending = 0;
-        for (int dayOfMonth = 1; dayOfMonth <= totalDays; dayOfMonth++) {
-            int yearDay = Math.min(365, globalDayOfYear(month, dayOfMonth));
-            if (!isDayCompleted(yearDay)) {
-                pending++;
-            }
-        }
-        return pending;
     }
 
     private int getCompletedDaysCount() {
@@ -720,82 +854,32 @@ public class MainActivity extends Activity {
 
         String readerName = getReaderName();
 
-        TextView nameChip = makeText("👤 " + readerName + "  •  बदला", 12, true, accentGold);
-        nameChip.setGravity(Gravity.CENTER);
-        nameChip.setBackground(futuristicShape(surfaceDark, 20, accentGold, 1));
-        nameChip.setPadding(dp(14), dp(5), dp(14), dp(5));
-        nameChip.setOnClickListener(v -> showEditNameDialog(null));
-        LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView profileChip = makeText("👤 " + readerName, 13, true, accentGold);
+        profileChip.setBackground(futuristicShape(surfaceDark, 20, accentGold, 1));
+        profileChip.setPadding(dp(14), dp(6), dp(14), dp(6));
+        profileChip.setOnClickListener(v -> showProfileMenuSheet());
+        topBar.addView(profileChip);
+
+        topBar.addView(new View(this), new LinearLayout.LayoutParams(0, dp(1), 1f));
+
+        LinearLayout.LayoutParams topBarLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        chipParams.gravity = Gravity.CENTER_HORIZONTAL;
-        root.addView(nameChip, chipParams);
+        topBarLp.setMargins(0, 0, 0, dp(6));
+        root.addView(topBar, topBarLp);
 
         TextView title = makeText("Daily Reading Tracker", 22, true, textColor);
         title.setGravity(Gravity.CENTER);
-        title.setPadding(0, dp(6), 0, 0);
         root.addView(title);
 
         TextView subtitle = makeText("दररोज सकाळी 3 • संध्याकाळी 4 अध्याय", 13, false, accentCyan);
         subtitle.setGravity(Gravity.CENTER);
-        subtitle.setPadding(0, dp(2), 0, dp(10));
+        subtitle.setPadding(0, dp(2), 0, dp(12));
         root.addView(subtitle);
-
-        LinearLayout controls = new LinearLayout(this);
-        controls.setOrientation(LinearLayout.HORIZONTAL);
-        controls.setGravity(Gravity.CENTER_VERTICAL);
-        controls.setBackground(futuristicShape(surfaceDark, 12, accentCyan, 1));
-        controls.setPadding(dp(10), dp(8), dp(10), dp(8));
-
-        Switch modeSwitch = new Switch(this);
-        boolean isDark = !"light".equals(currentTheme);
-        modeSwitch.setChecked(isDark);
-        modeSwitch.setText(isDark ? "Dark" : "Light");
-        modeSwitch.setTextColor(textColor);
-        modeSwitch.setOnCheckedChangeListener((buttonView, checked) -> {
-            String nextTheme = checked ? "cyan" : "light";
-            prefs.edit()
-                    .putString("theme_name", nextTheme)
-                    .putBoolean("dark_mode", checked)
-                    .apply();
-            applyThemeColors();
-            showHome();
-        });
-        controls.addView(modeSwitch, new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-        ));
-
-        TextView themeBtn = makeText("🎨 " + themeLabel(currentTheme), 11, true, textColor);
-        themeBtn.setBackground(futuristicShape(headerBgColor, 10, accentGold, 1));
-        themeBtn.setPadding(dp(8), dp(6), dp(8), dp(6));
-        themeBtn.setOnClickListener(v -> openThemePickerDialog());
-        LinearLayout.LayoutParams themeParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        themeParams.setMarginEnd(dp(6));
-        controls.addView(themeBtn, themeParams);
-
-        boolean mEnabled = prefs.getBoolean("reminder_morning_enabled", false);
-        int mHour = prefs.getInt("reminder_morning_hour", 7);
-        int mMin = prefs.getInt("reminder_morning_minute", 0);
-        boolean eEnabled = prefs.getBoolean("reminder_evening_enabled", false);
-        int eHour = prefs.getInt("reminder_evening_hour", 20);
-        int eMin = prefs.getInt("reminder_evening_minute", 0);
-
-        String remLabel = (mEnabled || eEnabled ? "🔔 " : "🔕 ")
-                + String.format(Locale.US, "%02d:%02d/%02d:%02d", mHour, mMin, eHour, eMin);
-
-        TextView reminderBtn = makeText(remLabel, 11, true, Color.WHITE);
-        reminderBtn.setBackground(futuristicShape(cardColor, 10, accentCyan, 1));
-        reminderBtn.setPadding(dp(8), dp(6), dp(8), dp(6));
-        reminderBtn.setOnClickListener(v -> openReminderDialog());
-        controls.addView(reminderBtn);
-
-        LinearLayout.LayoutParams controlsParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        controlsParams.setMargins(0, 0, 0, dp(10));
-        root.addView(controls, controlsParams);
 
         LinearLayout quickRow = new LinearLayout(this);
         quickRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -803,7 +887,7 @@ public class MainActivity extends Activity {
         TextView todayBtn = makeText("📅 आजचे वाचन", 13, true, Color.WHITE);
         todayBtn.setGravity(Gravity.CENTER);
         todayBtn.setBackground(futuristicShape(cardColor, 10, accentCyan, 1));
-        todayBtn.setPadding(dp(10), dp(8), dp(10), dp(8));
+        todayBtn.setPadding(dp(10), dp(9), dp(10), dp(9));
         todayBtn.setOnClickListener(v -> jumpToToday());
 
         LinearLayout.LayoutParams todayParams = new LinearLayout.LayoutParams(
@@ -811,19 +895,19 @@ public class MainActivity extends Activity {
         );
         todayParams.setMarginEnd(dp(4));
 
-        TextView backupBtn = makeText("💾 बॅकअप / रिस्टोर", 13, true, textColor);
-        backupBtn.setGravity(Gravity.CENTER);
-        backupBtn.setBackground(futuristicShape(surfaceDark, 10, accentCyan, 1));
-        backupBtn.setPadding(dp(10), dp(8), dp(10), dp(8));
-        backupBtn.setOnClickListener(v -> openBackupRestoreDialog());
+        TextView menuBtn = makeText("☰ मेनू व सेटिंग्ज", 13, true, textColor);
+        menuBtn.setGravity(Gravity.CENTER);
+        menuBtn.setBackground(futuristicShape(surfaceDark, 10, accentCyan, 1));
+        menuBtn.setPadding(dp(10), dp(9), dp(10), dp(9));
+        menuBtn.setOnClickListener(v -> showProfileMenuSheet());
 
-        LinearLayout.LayoutParams backupParams = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams menuParams = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
         );
-        backupParams.setMarginStart(dp(4));
+        menuParams.setMarginStart(dp(4));
 
         quickRow.addView(todayBtn, todayParams);
-        quickRow.addView(backupBtn, backupParams);
+        quickRow.addView(menuBtn, menuParams);
 
         LinearLayout.LayoutParams quickParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -1026,7 +1110,7 @@ public class MainActivity extends Activity {
     private void showCertificateDialog(boolean isPlatinum, int doneChapters) {
         String name = getReaderName();
         String dateStr = new SimpleDateFormat("dd MMM yyyy", new Locale("mr", "IN")).format(new Date());
-        String ribbonText = isPlatinum ? "🎉 PLATINUM 2x" : "🎉 1x पूर्ण";
+        String badgeLabel = isPlatinum ? "PLATINUM 2x" : "1x पूर्ण";
         String certTitle = isPlatinum ? "Platinum वाचन प्रमाणपत्र" : "बायबल वाचन प्रमाणपत्र";
         String greeting = isPlatinum
                 ? "अभिनंदन! तुम्ही 2 वेळा पूर्ण बायबल वाचन टप्पा गाठला आहे."
@@ -1040,7 +1124,7 @@ public class MainActivity extends Activity {
         ));
         wrap.setPadding(dp(12), dp(12), dp(12), dp(16));
 
-        ConfettiRibbonView animView = new ConfettiRibbonView(this, ribbonText, isPlatinum);
+        ConfettiEmojiView animView = new ConfettiEmojiView(this, badgeLabel, isPlatinum);
         wrap.addView(animView, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(120)
         ));
@@ -1121,8 +1205,8 @@ public class MainActivity extends Activity {
         }
     }
 
-    private static class ConfettiRibbonView extends View {
-        private final String ribbonLabel;
+    private static class ConfettiEmojiView extends View {
+        private final String badgeLabel;
         private final boolean platinum;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Random random = new Random(42);
@@ -1132,9 +1216,9 @@ public class MainActivity extends Activity {
         private final ValueAnimator animator;
         private float progress = 0f;
 
-        ConfettiRibbonView(Context context, String ribbonLabel, boolean platinum) {
+        ConfettiEmojiView(Context context, String badgeLabel, boolean platinum) {
             super(context);
-            this.ribbonLabel = ribbonLabel;
+            this.badgeLabel = badgeLabel;
             this.platinum = platinum;
             this.colors = platinum
                     ? new int[]{Color.rgb(250, 204, 21), Color.rgb(0, 229, 255), Color.rgb(244, 114, 182), Color.rgb(16, 185, 129)}
@@ -1180,28 +1264,14 @@ public class MainActivity extends Activity {
                 canvas.drawCircle(x, y, 4f + (i % 3) * 2.2f, paint);
             }
 
-            float bannerW = Math.min(w * 0.78f, 440f);
-            float left = (w - bannerW) / 2f;
-            float top = h * 0.36f;
-            float bottom = top + 56f;
-
-            Path ribbon = new Path();
-            ribbon.moveTo(left, top);
-            ribbon.lineTo(left + bannerW, top);
-            ribbon.lineTo(left + bannerW - 18f, (top + bottom) / 2f);
-            ribbon.lineTo(left + bannerW, bottom);
-            ribbon.lineTo(left, bottom);
-            ribbon.lineTo(left + 18f, (top + bottom) / 2f);
-            ribbon.close();
-
-            paint.setColor(platinum ? Color.rgb(180, 120, 14) : Color.rgb(2, 132, 199));
-            canvas.drawPath(ribbon, paint);
-
-            paint.setColor(Color.WHITE);
-            paint.setTextSize(26f);
-            paint.setFakeBoldText(true);
             paint.setTextAlign(Paint.Align.CENTER);
-            canvas.drawText(ribbonLabel, w / 2f, top + 37f, paint);
+            paint.setTextSize(54f);
+            canvas.drawText("🎉", w / 2f, h * 0.54f, paint);
+
+            paint.setColor(platinum ? Color.rgb(250, 204, 21) : Color.rgb(56, 189, 248));
+            paint.setTextSize(22f);
+            paint.setFakeBoldText(true);
+            canvas.drawText(badgeLabel, w / 2f, h * 0.88f, paint);
         }
     }
 
