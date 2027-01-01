@@ -883,31 +883,18 @@ public class MainActivity extends Activity {
 
         LinearLayout quickRow = new LinearLayout(this);
         quickRow.setOrientation(LinearLayout.HORIZONTAL);
+        quickRow.setGravity(Gravity.CENTER);
 
         TextView todayBtn = makeText("📅 आजचे वाचन", 13, true, Color.WHITE);
         todayBtn.setGravity(Gravity.CENTER);
         todayBtn.setBackground(futuristicShape(cardColor, 10, accentCyan, 1));
-        todayBtn.setPadding(dp(10), dp(9), dp(10), dp(9));
+        todayBtn.setPadding(dp(24), dp(9), dp(24), dp(9));
         todayBtn.setOnClickListener(v -> jumpToToday());
 
         LinearLayout.LayoutParams todayParams = new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        todayParams.setMarginEnd(dp(4));
-
-        TextView menuBtn = makeText("☰ मेनू व सेटिंग्ज", 13, true, textColor);
-        menuBtn.setGravity(Gravity.CENTER);
-        menuBtn.setBackground(futuristicShape(surfaceDark, 10, accentCyan, 1));
-        menuBtn.setPadding(dp(10), dp(9), dp(10), dp(9));
-        menuBtn.setOnClickListener(v -> showProfileMenuSheet());
-
-        LinearLayout.LayoutParams menuParams = new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-        );
-        menuParams.setMarginStart(dp(4));
-
         quickRow.addView(todayBtn, todayParams);
-        quickRow.addView(menuBtn, menuParams);
 
         LinearLayout.LayoutParams quickParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
