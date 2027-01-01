@@ -1,5 +1,6 @@
 package org.example.biblereading365;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlarmManager;
 import android.app.AlertDialog;
@@ -13,6 +14,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -38,6 +40,7 @@ public class MainActivity extends Activity {
     private static final String PREFS_NAME = "BibleProgress";
     private static final String CHANNEL_ID = "reading_reminder_channel";
     private static final int REMINDER_REQUEST_CODE = 1001;
+    private static final int REQUEST_POST_NOTIFICATIONS = 2002;
     private static final int TRACKER_YEAR = 2026;
     private static final int TOTAL_BIBLE_CHAPTERS = 1189;
     private static final int TOTAL_PLAN_CHAPTERS = 365 * 7;
@@ -103,7 +106,8 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         applyThemeColors();
-        createNotificationChannel();
+        createNotificationChannel(this);
+        ensureNotificationPermission();
         showHome();
     }
 
@@ -113,6 +117,32 @@ public class MainActivity extends Activity {
             showHome();
         } else {
             super.onBackPressed();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_POST_NOTIFICATIONS) {
+            boolean granted = grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            Toast.makeText(
+                    this,
+                    granted ? "नोटिफिकेशन परवानगी मिळाली" : "सेटिंग्जमधून नोटिफिकेशन चालू करा",
+                    Toast.LENGTH_SHORT
+            ).show();
+        }
+    }
+
+    private void ensureNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(
+                        new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                        REQUEST_POST_NOTIFICATIONS
+                );
+            }
         }
     }
 
@@ -334,7 +364,6 @@ public class MainActivity extends Activity {
         subtitle.setPadding(0, dp(4), 0, dp(12));
         root.addView(subtitle);
 
-        // Mode & Reminder Quick Controls
         LinearLayout controls = new LinearLayout(this);
         controls.setOrientation(LinearLayout.HORIZONTAL);
         controls.setGravity(Gravity.CENTER_VERTICAL);
@@ -375,7 +404,6 @@ public class MainActivity extends Activity {
         controlsParams.setMargins(0, 0, 0, dp(10));
         root.addView(controls, controlsParams);
 
-        // Today + Backup/Restore Quick Row
         LinearLayout quickRow = new LinearLayout(this);
         quickRow.setOrientation(LinearLayout.HORIZONTAL);
 
@@ -410,7 +438,6 @@ public class MainActivity extends Activity {
         quickParams.setMargins(0, 0, 0, dp(12));
         root.addView(quickRow, quickParams);
 
-        // Months Grid (जानेवारी - डिसेंबर)
         GridLayout grid = new GridLayout(this);
         grid.setColumnCount(3);
 
@@ -441,7 +468,6 @@ public class MainActivity extends Activity {
         }
         root.addView(grid);
 
-        // Total Reading + Streak + Backlog
         TextView totalTitle = makeText("एकूण वाचन", 16, true, textColor);
         totalTitle.setGravity(Gravity.CENTER);
         totalTitle.setPadding(0, dp(12), 0, dp(6));
@@ -642,10 +668,11 @@ public class MainActivity extends Activity {
                         boolean nextState = !enabled;
                         prefs.edit().putBoolean("reminder_enabled", nextState).apply();
                         if (nextState) {
-                            scheduleReminder(hour, minute);
+                            ensureNotificationPermission();
+                            scheduleReminderStatic(this, hour, minute);
                             Toast.makeText(this, "रिमाइंडर सुरू केला", Toast.LENGTH_SHORT).show();
                         } else {
-                            cancelReminder();
+                            cancelReminderStatic(this);
                             Toast.makeText(this, "रिमाइंडर बंद केला", Toast.LENGTH_SHORT).show();
                         }
                         showHome();
@@ -656,7 +683,8 @@ public class MainActivity extends Activity {
                                     .putInt("reminder_minute", pickedMinute)
                                     .putBoolean("reminder_enabled", true)
                                     .apply();
-                            scheduleReminder(pickedHour, pickedMinute);
+                            ensureNotificationPermission();
+                            scheduleReminderStatic(this, pickedHour, pickedMinute);
                             Toast.makeText(this, "वेळ सेट झाली", Toast.LENGTH_SHORT).show();
                             showHome();
                         }, hour, minute, true).show();
@@ -665,56 +693,60 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    private void scheduleReminder(int hour, int minute) {
-        AlarmManager alarmManager = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
-        if (alarmManager == null) return;
-
-        Intent intent = new Intent(this, ReminderReceiver.class);
-        PendingIntent pendingIntent = PendingIntent.getBroadcast(
-                this,
+    private static PendingIntent reminderPendingIntent(Context context) {
+        Intent intent = new Intent(context, ReminderReceiver.class);
+        return PendingIntent.getBroadcast(
+                context,
                 REMINDER_REQUEST_CODE,
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
+    }
+
+    public static void scheduleReminderStatic(Context context, int hour, int minute) {
+        AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarmManager == null) return;
+
+        PendingIntent pendingIntent = reminderPendingIntent(context);
 
         Calendar cal = Calendar.getInstance();
         cal.set(Calendar.HOUR_OF_DAY, hour);
         cal.set(Calendar.MINUTE, minute);
         cal.set(Calendar.SECOND, 0);
-        if (cal.getTimeInMillis() <= System.currentTimeMillis()) {
+        cal.set(Calendar.MILLISECOND, 0);
+        if (cal.getTimeInMillis() <= System.currentTimeMillis() + 1000L) {
             cal.add(Calendar.DAY_OF_YEAR, 1);
         }
 
-        alarmManager.setInexactRepeating(
-                AlarmManager.RTC_WAKEUP,
-                cal.getTimeInMillis(),
-                AlarmManager.INTERVAL_DAY,
-                pendingIntent
-        );
+        long triggerAt = cal.getTimeInMillis();
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (alarmManager.canScheduleExactAlarms()) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent);
+            } else {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent);
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent);
+        } else {
+            alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent);
+        }
     }
 
-    private void cancelReminder() {
-        AlarmManager alarmManager = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+    public static void cancelReminderStatic(Context context) {
+        AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarmManager == null) return;
-
-        Intent intent = new Intent(this, ReminderReceiver.class);
-        PendingIntent pendingIntent = PendingIntent.getBroadcast(
-                this,
-                REMINDER_REQUEST_CODE,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-        );
-        alarmManager.cancel(pendingIntent);
+        alarmManager.cancel(reminderPendingIntent(context));
     }
 
-    private void createNotificationChannel() {
+    private static void createNotificationChannel(Context context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                     CHANNEL_ID,
                     "Daily Reading Reminder",
                     NotificationManager.IMPORTANCE_DEFAULT
             );
-            NotificationManager nm = getSystemService(NotificationManager.class);
+            NotificationManager nm = context.getSystemService(NotificationManager.class);
             if (nm != null) nm.createNotificationChannel(channel);
         }
     }
@@ -895,6 +927,24 @@ public class MainActivity extends Activity {
         }
     }
 
+    public static class BootReceiver extends BroadcastReceiver {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent == null) return;
+            String action = intent.getAction();
+            if (Intent.ACTION_BOOT_COMPLETED.equals(action)
+                    || Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(action)) {
+                SharedPreferences p = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                if (p.getBoolean("reminder_enabled", false)) {
+                    int hour = p.getInt("reminder_hour", 7);
+                    int minute = p.getInt("reminder_minute", 0);
+                    createNotificationChannel(context);
+                    scheduleReminderStatic(context, hour, minute);
+                }
+            }
+        }
+    }
+
     public static class ReminderReceiver extends BroadcastReceiver {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -902,14 +952,7 @@ public class MainActivity extends Activity {
                     (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                NotificationChannel channel = new NotificationChannel(
-                        CHANNEL_ID,
-                        "Daily Reading Reminder",
-                        NotificationManager.IMPORTANCE_DEFAULT
-                );
-                nm.createNotificationChannel(channel);
-            }
+            createNotificationChannel(context);
 
             android.app.Notification notification =
                     (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
@@ -922,6 +965,13 @@ public class MainActivity extends Activity {
                             .build();
 
             nm.notify(2001, notification);
+
+            SharedPreferences p = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            if (p.getBoolean("reminder_enabled", false)) {
+                int hour = p.getInt("reminder_hour", 7);
+                int minute = p.getInt("reminder_minute", 0);
+                scheduleReminderStatic(context, hour, minute);
+            }
         }
     }
 }
