@@ -1026,7 +1026,7 @@ public class MainActivity extends Activity {
     private void showCertificateDialog(boolean isPlatinum, int doneChapters) {
         String name = getReaderName();
         String dateStr = new SimpleDateFormat("dd MMM yyyy", new Locale("mr", "IN")).format(new Date());
-        String ribbonText = isPlatinum ? "🎀 PLATINUM 2x" : "🎀 1x पूर्ण";
+        String ribbonText = isPlatinum ? "🎉 PLATINUM 2x" : "🎉 1x पूर्ण";
         String certTitle = isPlatinum ? "Platinum वाचन प्रमाणपत्र" : "बायबल वाचन प्रमाणपत्र";
         String greeting = isPlatinum
                 ? "अभिनंदन! तुम्ही 2 वेळा पूर्ण बायबल वाचन टप्पा गाठला आहे."
